@@ -1,0 +1,12 @@
+# build products
+minishell
+build/
+*.o
+*.d
+
+# scratch output of tests and experiments
+tests/tmp/
+experiments/work/
+
+# generated benchmark input (20 MiB), never committed
+*.bin
