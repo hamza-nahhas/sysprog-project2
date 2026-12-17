@@ -16,7 +16,7 @@ VALGRIND = valgrind --leak-check=full --show-leak-kinds=definite,indirect,possib
            --track-fds=yes --trace-children=yes --error-exitcode=1
 
 # Built-ins only, so no external program runs under valgrind.
-VG_CMDS = mysymlink f.txt l\nmyreadlink l\nmylink f.txt h\nmychmod 640 f.txt\nmyumask 077 u.txt\nmyls -F\nmydu .\nls >\nmyls -F > listing.txt\nmyreadlink nosuch 2> err.txt\nmycat_bench s4k.bin c\nmycat_bench -m B -b 1024 s4k.bin one.out\nmyunlink -k h\nmyunlink l
+VG_CMDS = mysymlink f.txt l\nmyreadlink l\nmylink f.txt h\nmychmod 640 f.txt\nmyumask 077 u.txt\nmyls -F\nmydu .\nls >\nmyls -F > listing.txt\nmyreadlink nosuch 2> redir_err.txt\nmycat_bench s4k.bin c\nmycat_bench -m B -b 1024 s4k.bin one.out\nmyunlink -k k.txt\nmyunlink h\nmyunlink l
 VG_DIR  = tests/tmp/valgrind
 
 .PHONY: all clean test valgrind
@@ -42,14 +42,17 @@ test: $(TARGET)
 # runs __libc_freeres at exit, which rewinds a shared regular-file stdin and
 # makes the shell read the script again and again.
 valgrind: $(TARGET)
+	@command -v valgrind > /dev/null || { echo "valgrind is not installed" >&2; exit 1; }
 	@rm -rf $(VG_DIR) && mkdir -p $(VG_DIR) && \
 	head -c 4096 /dev/urandom > $(VG_DIR)/s4k.bin && echo data > $(VG_DIR)/f.txt && \
-	printf '$(VG_CMDS)\n' > $(VG_DIR)/cmds.txt && \
-	(cd $(VG_DIR) && cat cmds.txt | $(VALGRIND) --log-file=vg.%p.log ../../../$(TARGET) > out.txt 2> err.txt); \
+	echo data > $(VG_DIR)/k.txt && printf '$(VG_CMDS)\n' > $(VG_DIR)/cmds.txt && \
+	(cd $(VG_DIR) && cat cmds.txt | $(VALGRIND) --log-file=vg.%p.log $(CURDIR)/$(TARGET) > out.txt 2> err.txt); \
+	procs=$$(ls $(VG_DIR)/vg.*.log 2> /dev/null | wc -l); \
+	if [ "$$procs" -eq 0 ]; then echo "valgrind: no log written, valgrind did not run" >&2; exit 1; fi; \
 	cat $(VG_DIR)/vg.*.log | grep -E 'ERROR SUMMARY: [1-9]|lost: [1-9]'; \
 	errs=$$(cat $(VG_DIR)/vg.*.log | grep -cE 'ERROR SUMMARY: [1-9]'); \
 	fds=$$(cat $(VG_DIR)/vg.*.log | awk '/Open file descriptor [0-9]+:/ { split($$0, a, "descriptor "); if (a[2] + 0 > 2) { pend = 1; next } } pend { if ($$0 !~ /inherited from parent/) c++; pend = 0 } END { print c + 0 }'); \
-	echo "valgrind: $$(ls $(VG_DIR)/vg.*.log | wc -l) processes, $$errs with errors, $$fds unclosed descriptors (logs in $(VG_DIR))"; \
+	echo "valgrind: $$procs processes, $$errs with errors, $$fds unclosed descriptors (logs in $(VG_DIR))"; \
 	test "$$errs" -eq 0 && test "$$fds" -eq 0
 
 clean:
