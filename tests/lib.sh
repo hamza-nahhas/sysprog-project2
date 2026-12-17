@@ -18,8 +18,16 @@ _lib_flat() {
     printf '%s' "$s"
 }
 
+# A record is one line with "|" between fields: newlines and "|" inside a
+# field would break the table, so they are replaced.
+_lib_field() {
+    local s=${1//$'\n'/\\n}
+    printf '%s' "${s//|//}"
+}
+
 _lib_record() {    # status id description [detail]
-    printf '%s|%s|%s|%s\n' "$1" "$2" "$3" "${4:-}" >> "$WORK/.results"
+    printf '%s|%s|%s|%s\n' "$1" "$(_lib_field "$2")" "$(_lib_field "$3")" \
+        "$(_lib_field "${4:-}")" >> "$WORK/.results"
 }
 
 # run_sh "<commands, one per line>"
@@ -71,11 +79,14 @@ assert_files_equal() {
 }
 
 # new_case_dir <name>: a fresh, empty directory for one scenario.
+# A reused name may still hold a chmod 000 directory, so permissions come back first.
 new_case_dir() {
-    rm -rf "${WORK:?}/$1"
-    mkdir -p "$WORK/$1" && cd "$WORK/$1" || exit 1
+    local name=${1:?new_case_dir: name required}
+    chmod -R u+rwx "${WORK:?}/$name" 2> /dev/null
+    rm -rf "${WORK:?}/$name"
+    mkdir -p "$WORK/$name" && cd "$WORK/$name" || exit 1
 }
 
 skip() {
-    _lib_record SKIP "$1" "$2" "$3"
+    _lib_record SKIP "$1" "$2" "${3:-}"
 }
