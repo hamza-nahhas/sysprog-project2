@@ -55,3 +55,54 @@ int fo_mysymlink(int argc, char *argv[])
     printf("mysymlink: %s -> %s\n", argv[2], argv[1]);
     return 0;
 }
+
+int fo_myreadlink(int argc, char *argv[])
+{
+    struct stat st;
+    size_t size;
+    char *buf = NULL;
+    char *tmp;
+    ssize_t n;
+
+    if (argc != 2) {
+        fprintf(stderr, "usage: myreadlink link_name\n");
+        return 2;
+    }
+    /* lstat, not stat: stat would follow the link and describe the target. */
+    if (lstat(argv[1], &st) == -1) {
+        fo_error("myreadlink", argv[1], "lstat");
+        return 1;
+    }
+    if (!S_ISLNK(st.st_mode)) {
+        fprintf(stderr, "myreadlink: %s: not a symbolic link\n", argv[1]);
+        return 1;
+    }
+    /* For a symlink st_size is the length of the target text without a NUL.
+     * Some file systems (e.g. /proc) report 0, so start from 256 then. */
+    size = st.st_size > 0 ? (size_t)st.st_size + 1 : 256;
+    for (;;) {
+        tmp = realloc(buf, size);
+        if (tmp == NULL) {
+            fo_error("myreadlink", argv[1], "malloc");
+            free(buf);
+            return 1;
+        }
+        buf = tmp;
+        n = readlink(argv[1], buf, size);
+        if (n == -1) {
+            fo_error("myreadlink", argv[1], "readlink");
+            free(buf);
+            return 1;
+        }
+        /* readlink() adds no NUL and truncates silently. A full buffer means
+         * the link may have been replaced by a longer one since lstat(),
+         * so try again with a bigger buffer. */
+        if ((size_t)n < size)
+            break;
+        size *= 2;
+    }
+    buf[n] = '\0';
+    printf("%s\n", buf);
+    free(buf);
+    return 0;
+}
