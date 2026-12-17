@@ -269,3 +269,87 @@ long long bench_copy_stdio_buf(const char *src, const char *dst, size_t bufsize)
         ok = 0;
     return ok ? total : -1;
 }
+
+#define VERIFY_CHUNK 65536
+
+/* Reads up to len bytes, continuing after short reads.
+ * Returns the number of bytes read (less than len only at end of file) or -1. */
+static ssize_t read_full(int fd, char *buf, size_t len)
+{
+    size_t got = 0;
+    ssize_t n;
+
+    while (got < len) {
+        n = read(fd, buf + got, len - got);
+        if (n == -1) {
+            if (errno == EINTR)
+                continue;
+            return -1;
+        }
+        if (n == 0)
+            break;
+        got += (size_t)n;
+    }
+    return (ssize_t)got;
+}
+
+int bench_verify(const char *src, const char *dst)
+{
+    static char b1[VERIFY_CHUNK], b2[VERIFY_CHUNK];
+    struct stat s1, s2;
+    int f1, f2, result = -1;
+    ssize_t n1, n2;
+
+    if (stat(src, &s1) == -1) {
+        bench_error(src, "stat");
+        return -1;
+    }
+    if (stat(dst, &s2) == -1) {
+        bench_error(dst, "stat");
+        return -1;
+    }
+    /* Different sizes: no need to read a single byte. */
+    if (s1.st_size != s2.st_size)
+        return 0;
+
+    f1 = open(src, O_RDONLY);
+    if (f1 == -1) {
+        bench_error(src, "open");
+        return -1;
+    }
+    f2 = open(dst, O_RDONLY);
+    if (f2 == -1) {
+        bench_error(dst, "open");
+        close(f1);
+        return -1;
+    }
+    for (;;) {
+        n1 = read_full(f1, b1, sizeof b1);
+        if (n1 == -1) {
+            bench_error(src, "read");
+            break;
+        }
+        n2 = read_full(f2, b2, sizeof b2);
+        if (n2 == -1) {
+            bench_error(dst, "read");
+            break;
+        }
+        if (n1 != n2 || memcmp(b1, b2, (size_t)n1) != 0) {
+            result = 0;
+            break;
+        }
+        if (n1 == 0) {
+            result = 1;
+            break;
+        }
+    }
+    if (close(f1) == -1) {
+        bench_error(src, "close");
+        result = -1;
+    }
+    if (close(f2) == -1) {
+        bench_error(dst, "close");
+        result = -1;
+    }
+    return result;
+}
