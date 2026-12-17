@@ -152,3 +152,120 @@ long long bench_copy_sys_buf(const char *src, const char *dst, size_t bufsize)
         ok = 0;
     return ok ? total : -1;
 }
+
+/* Same as open_pair, with stdio streams. The target is created with open()
+ * so its mode is 0644 like in methods A and B, then wrapped by fdopen(). */
+static int open_streams(const char *src, const char *dst, FILE **in, FILE **out)
+{
+    int fd;
+
+    if (remove_target(dst) == -1)
+        return -1;
+    *in = fopen(src, "rb");
+    if (*in == NULL) {
+        bench_error(src, "fopen");
+        return -1;
+    }
+    fd = open(dst, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (fd == -1) {
+        bench_error(dst, "open");
+        fclose(*in);
+        return -1;
+    }
+    *out = fdopen(fd, "wb");
+    if (*out == NULL) {
+        bench_error(dst, "fdopen");
+        close(fd);
+        fclose(*in);
+        return -1;
+    }
+    return 0;
+}
+
+/* The last block of a stdio copy is still in the library buffer: fflush()
+ * (or fclose()) does the final write(). If it fails, data is lost, so
+ * ferror, fflush and fclose of the target are all checked. */
+static int close_streams(FILE *in, FILE *out, const char *src, const char *dst)
+{
+    int rc = 0;
+
+    if (ferror(out) || fflush(out) == EOF) {
+        bench_error(dst, "write");
+        rc = -1;
+    }
+    if (fclose(out) == EOF && rc == 0) {
+        bench_error(dst, "fclose");
+        rc = -1;
+    }
+    if (fclose(in) == EOF) {
+        bench_error(src, "fclose");
+        rc = -1;
+    }
+    return rc;
+}
+
+long long bench_copy_stdio_char(const char *src, const char *dst)
+{
+    FILE *in, *out;
+    int c;    /* int, not char: EOF (-1) must stay different from the byte 0xFF */
+    int ok = 1;
+    long long total = 0;
+
+    if (open_streams(src, dst, &in, &out) == -1)
+        return -1;
+    while ((c = fgetc(in)) != EOF) {
+        if (fputc(c, out) == EOF) {
+            bench_error(dst, "fputc");
+            ok = 0;
+            break;
+        }
+        total++;
+    }
+    /* fgetc() returns EOF for both end of file and an error. */
+    if (ok && ferror(in)) {
+        bench_error(src, "fgetc");
+        ok = 0;
+    }
+    if (close_streams(in, out, src, dst) == -1)
+        ok = 0;
+    return ok ? total : -1;
+}
+
+long long bench_copy_stdio_buf(const char *src, const char *dst, size_t bufsize)
+{
+    FILE *in, *out;
+    char *buf;
+    size_t n;
+    int ok = 1;
+    long long total = 0;
+
+    if (bufsize == 0) {
+        fprintf(stderr, "mycat_bench: buffer size must be at least 1\n");
+        return -1;
+    }
+    buf = malloc(bufsize);
+    if (buf == NULL) {
+        bench_error(dst, "malloc");
+        return -1;
+    }
+    if (open_streams(src, dst, &in, &out) == -1) {
+        free(buf);
+        return -1;
+    }
+    while ((n = fread(buf, 1, bufsize, in)) > 0) {
+        if (fwrite(buf, 1, n, out) != n) {
+            bench_error(dst, "fwrite");
+            ok = 0;
+            break;
+        }
+        total += (long long)n;
+    }
+    if (ok && ferror(in)) {
+        bench_error(src, "fread");
+        ok = 0;
+    }
+    free(buf);
+    if (close_streams(in, out, src, dst) == -1)
+        ok = 0;
+    return ok ? total : -1;
+}
