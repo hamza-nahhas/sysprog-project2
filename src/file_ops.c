@@ -3,6 +3,7 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -23,6 +24,12 @@ int fo_mylink(int argc, char *argv[])
     if (argc != 3) {
         fprintf(stderr, "usage: mylink source target\n");
         return 2;
+    }
+    /* Checked first so that a missing source is reported under its own name;
+     * link() alone gives ENOENT for either path. */
+    if (lstat(argv[1], &st) == -1) {
+        fo_error("mylink", argv[1], "lstat");
+        return 1;
     }
     if (link(argv[1], argv[2]) == -1) {
         fo_error("mylink", argv[2], "link");
@@ -83,7 +90,7 @@ int fo_myreadlink(int argc, char *argv[])
     for (;;) {
         tmp = realloc(buf, size);
         if (tmp == NULL) {
-            fo_error("myreadlink", argv[1], "malloc");
+            fo_error("myreadlink", argv[1], "realloc");
             free(buf);
             return 1;
         }
@@ -99,6 +106,12 @@ int fo_myreadlink(int argc, char *argv[])
          * so try again with a bigger buffer. */
         if ((size_t)n < size)
             break;
+        if (size > SIZE_MAX / 2) {
+            errno = ENAMETOOLONG;
+            fo_error("myreadlink", argv[1], "readlink");
+            free(buf);
+            return 1;
+        }
         size *= 2;
     }
     buf[n] = '\0';
