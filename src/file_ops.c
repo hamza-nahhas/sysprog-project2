@@ -204,3 +204,84 @@ int fo_myumask(int argc, char *argv[])
            (unsigned)old, (unsigned)mask, (unsigned)(st.st_mode & 07777), path);
     return 0;
 }
+
+/* myunlink -k: shows that unlink() removes only the NAME. The open descriptor
+ * still references the inode, so the data stays readable until close(). */
+static int unlink_demo(const char *path)
+{
+    struct stat st;
+    char buf[4096];
+    ssize_t n;
+    long long total = 0;
+    int fd, exists;
+
+    fd = open(path, O_RDONLY);
+    if (fd == -1) {
+        fo_error("myunlink", path, "open");
+        return 1;
+    }
+    if (fstat(fd, &st) == -1) {
+        fo_error("myunlink", path, "fstat");
+        close(fd);
+        return 1;
+    }
+    printf("UNLINK_DEMO open fd=%d file=%s nlink=%llu\n", fd, path,
+           (unsigned long long)st.st_nlink);
+
+    if (unlink(path) == -1) {
+        fo_error("myunlink", path, "unlink");
+        close(fd);
+        return 1;
+    }
+    if (stat(path, &st) == 0) {
+        exists = 1;
+    } else if (errno == ENOENT) {
+        exists = 0;
+    } else {
+        fo_error("myunlink", path, "stat");
+        close(fd);
+        return 1;
+    }
+    printf("UNLINK_DEMO unlink done name_exists=%s\n", exists ? "yes" : "no");
+
+    /* fstat works on the descriptor, so it still reaches the nameless inode. */
+    if (fstat(fd, &st) == -1) {
+        fo_error("myunlink", path, "fstat");
+        close(fd);
+        return 1;
+    }
+    printf("UNLINK_DEMO fstat nlink=%llu size=%llu\n",
+           (unsigned long long)st.st_nlink, (unsigned long long)st.st_size);
+
+    while ((n = read(fd, buf, sizeof buf)) > 0)
+        total += n;
+    if (n == -1) {
+        fo_error("myunlink", path, "read");
+        close(fd);
+        return 1;
+    }
+    printf("UNLINK_DEMO read_after_unlink=%lld bytes\n", total);
+
+    if (close(fd) == -1) {
+        fo_error("myunlink", path, "close");
+        return 1;
+    }
+    printf("UNLINK_DEMO close done (last reference gone, kernel frees the inode)\n");
+    return 0;
+}
+
+int fo_myunlink(int argc, char *argv[])
+{
+    if (argc == 3 && strcmp(argv[1], "-k") == 0)
+        return unlink_demo(argv[2]);
+    if (argc != 2 || strcmp(argv[1], "-k") == 0) {
+        fprintf(stderr, "usage: myunlink [-k] file\n");
+        return 2;
+    }
+    if (unlink(argv[1]) == -1) {
+        fo_error("myunlink", argv[1], "unlink");
+        return 1;
+    }
+    printf("myunlink: removed %s\n", argv[1]);
+    return 0;
+}
