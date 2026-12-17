@@ -67,6 +67,25 @@ static int close_pair(int in, int out, const char *src, const char *dst)
     return rc;
 }
 
+/* write() may write fewer bytes than asked (signal, full disk or pipe),
+ * so the rest is written in further calls. Returns 0, or -1 with errno set. */
+static int write_all(int fd, const char *buf, size_t len)
+{
+    ssize_t w;
+
+    while (len > 0) {
+        w = write(fd, buf, len);
+        if (w == -1) {
+            if (errno == EINTR)
+                continue;
+            return -1;
+        }
+        buf += w;
+        len -= (size_t)w;
+    }
+    return 0;
+}
+
 long long bench_copy_sys_byte(const char *src, const char *dst)
 {
     int in, out, ok = 1;
@@ -78,7 +97,7 @@ long long bench_copy_sys_byte(const char *src, const char *dst)
         return -1;
     /* Two system calls per byte: this per-call cost is what method A measures. */
     while ((n = read(in, &c, 1)) == 1) {
-        if (write(out, &c, 1) != 1) {
+        if (write_all(out, &c, 1) == -1) {
             bench_error(dst, "write");
             ok = 0;
             break;
@@ -117,7 +136,7 @@ long long bench_copy_sys_buf(const char *src, const char *dst, size_t bufsize)
     /* read() returns 0 only at end of file; a short read is normal and the
      * n bytes it returned are simply copied. */
     while ((n = read(in, buf, bufsize)) > 0) {
-        if (write(out, buf, (size_t)n) != n) {
+        if (write_all(out, buf, (size_t)n) == -1) {
             bench_error(dst, "write");
             ok = 0;
             break;
