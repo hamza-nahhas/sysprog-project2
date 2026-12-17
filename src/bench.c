@@ -31,14 +31,17 @@ static int remove_target(const char *dst)
 }
 
 /* Opens src for reading and a new dst for writing.
- * Returns 0, or -1 with nothing left open. */
+ * Returns 0, or -1 with nothing left open. The source is opened first, so an
+ * unreadable source never costs the old target. */
 static int open_pair(const char *src, const char *dst, int *in, int *out)
 {
-    if (remove_target(dst) == -1)
-        return -1;
     *in = open(src, O_RDONLY);
     if (*in == -1) {
         bench_error(src, "open");
+        return -1;
+    }
+    if (remove_target(dst) == -1) {
+        close(*in);
         return -1;
     }
     *out = open(dst, O_WRONLY | O_CREAT | O_TRUNC, 0644);
@@ -159,11 +162,13 @@ static int open_streams(const char *src, const char *dst, FILE **in, FILE **out)
 {
     int fd;
 
-    if (remove_target(dst) == -1)
-        return -1;
     *in = fopen(src, "rb");
     if (*in == NULL) {
         bench_error(src, "fopen");
+        return -1;
+    }
+    if (remove_target(dst) == -1) {
+        fclose(*in);
         return -1;
     }
     fd = open(dst, O_WRONLY | O_CREAT | O_TRUNC, 0644);
