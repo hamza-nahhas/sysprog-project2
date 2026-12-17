@@ -25,6 +25,7 @@ if ! make -s -C "$REPO_ROOT"; then
 fi
 
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/minishell_tests.XXXXXX") || exit 1
+WORK=$(cd "$WORK" && pwd) || exit 1    # absolute: case files cd around
 # T14 removes permissions inside $WORK; give them back so rm -rf can delete everything.
 cleanup() {
     chmod -R u+rwx "$WORK" 2> /dev/null
@@ -45,8 +46,10 @@ for f in t_shell.sh t_dir.sh t_fileops.sh; do
         continue
     fi
     # A subshell per file: an exit or a failed cd inside it cannot stop the suite.
+    # The marker is written whatever the status of the file's last command;
+    # it is missing only if the file exited early.
     # shellcheck disable=SC1090
-    ( cd "$WORK" && . "$path" && : > "$WORK/.done_$f" )
+    ( cd "$WORK" || exit 1; . "$path"; : > "$WORK/.done_$f" )
     if [ ! -e "$WORK/.done_$f" ]; then
         _lib_record FAIL "-" "tests/cases/$f stopped before its end"
     fi
