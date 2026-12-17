@@ -1,0 +1,10 @@
+BENCH method=A buf=1 bytes=307200 target=dst.A verify=OK
+BENCH method=B buf=128 bytes=307200 target=dst.B128 verify=OK
+BENCH method=B buf=1024 bytes=307200 target=dst.B1024 verify=OK
+BENCH method=B buf=8192 bytes=307200 target=dst.B8192 verify=OK
+BENCH method=B buf=65536 bytes=307200 target=dst.B65536 verify=OK
+BENCH method=C buf=1 bytes=307200 target=dst.C verify=OK
+BENCH method=D buf=128 bytes=307200 target=dst.D128 verify=OK
+BENCH method=D buf=1024 bytes=307200 target=dst.D1024 verify=OK
+BENCH method=D buf=8192 bytes=307200 target=dst.D8192 verify=OK
+BENCH method=D buf=65536 bytes=307200 target=dst.D65536 verify=OK

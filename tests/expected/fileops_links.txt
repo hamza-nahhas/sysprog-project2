@@ -1,0 +1,4 @@
+mysymlink: l -> a.txt
+a.txt
+mysymlink: dangling -> /no/such/target
+/no/such/target
