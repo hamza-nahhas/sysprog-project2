@@ -83,6 +83,10 @@ static int write_all(int fd, const char *buf, size_t len)
                 continue;
             return -1;
         }
+        if (w == 0) {    /* no progress: stop instead of looping forever */
+            errno = EIO;
+            return -1;
+        }
         buf += w;
         len -= (size_t)w;
     }
@@ -189,14 +193,22 @@ static int open_streams(const char *src, const char *dst, FILE **in, FILE **out)
 
 /* The last block of a stdio copy is still in the library buffer: fflush()
  * (or fclose()) does the final write(). If it fails, data is lost, so
- * ferror, fflush and fclose of the target are all checked. */
-static int close_streams(FILE *in, FILE *out, const char *src, const char *dst)
+ * fflush, ferror and fclose of the target are all checked. failed = the copy
+ * loop already reported an error, so it is not reported a second time. */
+static int close_streams(FILE *in, FILE *out, const char *src, const char *dst,
+                         int failed)
 {
-    int rc = 0;
+    int rc = failed ? -1 : 0;
 
-    if (ferror(out) || fflush(out) == EOF) {
-        bench_error(dst, "write");
-        rc = -1;
+    if (!failed) {
+        if (fflush(out) == EOF) {
+            bench_error(dst, "write");
+            rc = -1;
+        } else if (ferror(out)) {
+            /* ferror() does not set errno, so no strerror() here */
+            fprintf(stderr, "mycat_bench: %s: write error\n", dst);
+            rc = -1;
+        }
     }
     if (fclose(out) == EOF && rc == 0) {
         bench_error(dst, "fclose");
@@ -231,7 +243,7 @@ long long bench_copy_stdio_char(const char *src, const char *dst)
         bench_error(src, "fgetc");
         ok = 0;
     }
-    if (close_streams(in, out, src, dst) == -1)
+    if (close_streams(in, out, src, dst, !ok) == -1)
         ok = 0;
     return ok ? total : -1;
 }
@@ -270,7 +282,7 @@ long long bench_copy_stdio_buf(const char *src, const char *dst, size_t bufsize)
         ok = 0;
     }
     free(buf);
-    if (close_streams(in, out, src, dst) == -1)
+    if (close_streams(in, out, src, dst, !ok) == -1)
         ok = 0;
     return ok ? total : -1;
 }
