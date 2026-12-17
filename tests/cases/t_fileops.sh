@@ -51,11 +51,16 @@ head -c 5000 /dev/zero | tr '\0' 'x' > data.txt
 run_sh "myunlink -k data.txt"
 # the descriptor number depends on what the environment has open; compare the rest
 assert_eq T10 "UNLINK_DEMO lines (name gone, nlink=0, 5000 bytes still readable)" \
-    "$(cat "$EXP/fileops_unlink.txt")" "$(printf '%s\n' "$SH_OUT" | sed 's/fd=[0-9]*/fd=N/')"
+    "$(cat "$EXP/fileops_unlink.txt")" "$(printf '%s\n' "$SH_OUT" | sed 's/fd=[0-9][0-9]*/fd=N/')"
 check T10 "data.txt no longer exists" test ! -e data.txt
 echo "tmp" > plain.txt
 run_sh "myunlink plain.txt"
 assert_eq T10 "plain myunlink removes the name" "myunlink: removed plain.txt" "$SH_OUT"
+check T10 "plain.txt no longer exists" test ! -e plain.txt
+echo "real" > real.txt
+ln -s real.txt sym
+run_sh "myunlink -k sym"
+assert_eq T10 "-k refuses a symlink (status 1), target untouched" "1 real" "$SH_RC $(cat real.txt)"
 
 # T15 (spec 7.1 #10): copy benchmark on a small generated file
 new_case_dir t15
@@ -75,9 +80,16 @@ assert_eq T15 "target = source (hard link) is refused, status 1" "1" "$SH_RC"
 assert_eq T15 "refused run leaves the source intact" "307200" "$(stat -c %s src.bin)"
 if [ -x /usr/bin/time ]; then
     printf '%s\n' "mycat_bench -m B -b 8192 src.bin one.bin" |
-        LC_ALL=C /usr/bin/time -f "%e %U %S" -o t.txt "$MINISHELL" > one.out 2>&1
-    check T15 "/usr/bin/time recorded 3 numbers (real user sys)" \
-        grep -Eq '^[0-9]+\.[0-9]+ [0-9]+\.[0-9]+ [0-9]+\.[0-9]+$' t.txt
+        LC_ALL=C timeout 30 /usr/bin/time -f "%e %U %S" -o t.txt "$MINISHELL" > one.out 2>&1
+    rc=$?
+    assert_eq T15 "timed run exits with status 0" "0" "$rc"
+    # a non-zero status would add a "Command exited ..." line, so exactly one line
+    recorded=no
+    if [ "$(wc -l < t.txt)" -eq 1 ] &&
+        grep -Eq '^[0-9]+\.[0-9]+ [0-9]+\.[0-9]+ [0-9]+\.[0-9]+$' t.txt; then
+        recorded=yes
+    fi
+    assert_eq T15 "/usr/bin/time recorded one line: real user sys" "yes" "$recorded"
     check T15 "-m B -b 8192 copy is identical (cmp)" cmp -s src.bin one.bin
     assert_contains T15 "-m prints verify=SKIP" "verify=SKIP" "$(cat one.out)"
 else
