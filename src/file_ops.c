@@ -106,3 +106,50 @@ int fo_myreadlink(int argc, char *argv[])
     free(buf);
     return 0;
 }
+
+/* Parses an octal number in [0, max] into *out. Returns 0 on success, -1 for an
+ * empty string, a sign or leading space, trailing characters, or a value out of
+ * range. strtol() alone would accept " 12", "-5" and "64x", so the first
+ * character and the end pointer are checked as well. */
+static int parse_octal(const char *s, long max, mode_t *out)
+{
+    char *end;
+    long v;
+
+    if (s[0] < '0' || s[0] > '7')
+        return -1;
+    errno = 0;
+    v = strtol(s, &end, 8);
+    if (errno != 0 || *end != '\0' || v < 0 || v > max)
+        return -1;
+    *out = (mode_t)v;
+    return 0;
+}
+
+int fo_mychmod(int argc, char *argv[])
+{
+    struct stat st;
+    mode_t mode;
+
+    if (argc != 3) {
+        fprintf(stderr, "usage: mychmod mode file   (mode in octal, 0..7777)\n");
+        return 2;
+    }
+    if (parse_octal(argv[1], 07777, &mode) == -1) {
+        fprintf(stderr, "mychmod: %s: invalid mode\n", argv[1]);
+        fprintf(stderr, "usage: mychmod mode file   (mode in octal, 0..7777)\n");
+        return 2;
+    }
+    if (stat(argv[2], &st) == -1) {
+        fo_error("mychmod", argv[2], "stat");
+        return 1;
+    }
+    if (chmod(argv[2], mode) == -1) {
+        fo_error("mychmod", argv[2], "chmod");
+        return 1;
+    }
+    /* & 07777 drops the file type bits and keeps setuid/setgid/sticky + rwx. */
+    printf("mychmod: %s %04o -> %04o\n", argv[2],
+           (unsigned)(st.st_mode & 07777), (unsigned)mode);
+    return 0;
+}
