@@ -153,3 +153,54 @@ int fo_mychmod(int argc, char *argv[])
            (unsigned)(st.st_mode & 07777), (unsigned)mode);
     return 0;
 }
+
+int fo_myumask(int argc, char *argv[])
+{
+    const char *path = "umask_demo.txt";
+    mode_t mask, old;
+    struct stat st;
+    int fd, err;
+
+    if (argc != 2 && argc != 3) {
+        fprintf(stderr, "usage: myumask mask [file]   (mask in octal, 0..777)\n");
+        return 2;
+    }
+    if (parse_octal(argv[1], 0777, &mask) == -1) {
+        fprintf(stderr, "myumask: %s: invalid mask\n", argv[1]);
+        fprintf(stderr, "usage: myumask mask [file]   (mask in octal, 0..777)\n");
+        return 2;
+    }
+    if (argc == 3)
+        path = argv[2];
+
+    old = umask(mask);
+    /* O_EXCL: the mask is applied only when open() creates the file. Reusing
+     * an existing file would show its old mode, not the effect of the mask. */
+    fd = open(path, O_WRONLY | O_CREAT | O_EXCL, 0666);
+    err = errno;
+    /* Built-ins run in a forked child, so the new mask would vanish anyway;
+     * restoring it keeps the demo limited to this one creation. */
+    umask(old);
+    if (fd == -1) {
+        errno = err;
+        if (errno == EEXIST)
+            fprintf(stderr, "myumask: %s: file exists (the mask only applies "
+                            "when a file is created; remove it first)\n", path);
+        else
+            fo_error("myumask", path, "open");
+        return 1;
+    }
+    if (fstat(fd, &st) == -1) {
+        fo_error("myumask", path, "fstat");
+        close(fd);
+        return 1;
+    }
+    if (close(fd) == -1) {
+        fo_error("myumask", path, "close");
+        return 1;
+    }
+    /* actual = requested & ~mask, read back from the inode, not computed. */
+    printf("myumask: old=%04o new=%04o requested=0666 actual=%04o file=%s\n",
+           (unsigned)old, (unsigned)mask, (unsigned)(st.st_mode & 07777), path);
+    return 0;
+}
