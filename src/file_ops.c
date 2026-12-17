@@ -228,6 +228,17 @@ static int unlink_demo(const char *path)
     long long total = 0;
     int fd, exists;
 
+    /* Only a regular file shows the effect: open() would follow a symlink to
+     * another inode while unlink() removes the link itself, and a directory
+     * cannot be unlinked at all. */
+    if (lstat(path, &st) == -1) {
+        fo_error("myunlink", path, "lstat");
+        return 1;
+    }
+    if (!S_ISREG(st.st_mode)) {
+        fprintf(stderr, "myunlink: %s: -k needs a regular file\n", path);
+        return 1;
+    }
     fd = open(path, O_RDONLY);
     if (fd == -1) {
         fo_error("myunlink", path, "open");
