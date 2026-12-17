@@ -353,3 +353,183 @@ int bench_verify(const char *src, const char *dst)
     }
     return result;
 }
+
+#define BENCH_USAGE "usage: mycat_bench [-m A|B|C|D] [-b bytes] source target\n"
+#define BENCH_MAX_BUF (64UL * 1024 * 1024)
+
+/* The full run, in the order of CONTRACT 5.5. */
+static const struct {
+    char        method;
+    size_t      bufsize;
+    const char *suffix;
+} configs[] = {
+    {'A', 1, ".A"},       {'B', 128, ".B128"},   {'B', 1024, ".B1024"},
+    {'B', 8192, ".B8192"}, {'B', 65536, ".B65536"}, {'C', 1, ".C"},
+    {'D', 128, ".D128"},   {'D', 1024, ".D1024"},  {'D', 8192, ".D8192"},
+    {'D', 65536, ".D65536"},
+};
+#define NCONFIGS (sizeof configs / sizeof configs[0])
+#define MAX_SUFFIX 8    /* strlen(".D65536") + 1 */
+
+static long long run_method(char method, const char *src, const char *dst,
+                            size_t bufsize)
+{
+    switch (method) {
+    case 'A': return bench_copy_sys_byte(src, dst);
+    case 'B': return bench_copy_sys_buf(src, dst, bufsize);
+    case 'C': return bench_copy_stdio_char(src, dst);
+    case 'D': return bench_copy_stdio_buf(src, dst, bufsize);
+    }
+    return -1;
+}
+
+/* Decimal buffer size in [1, BENCH_MAX_BUF]; no sign, no trailing characters. */
+static int parse_size(const char *s, size_t *out)
+{
+    char *end;
+    unsigned long v;
+
+    if (s[0] < '0' || s[0] > '9')
+        return -1;
+    errno = 0;
+    v = strtoul(s, &end, 10);
+    if (errno != 0 || *end != '\0' || v == 0 || v > BENCH_MAX_BUF)
+        return -1;
+    *out = (size_t)v;
+    return 0;
+}
+
+/* 1 if dst exists and is the same file as src (same device and inode, so a
+ * hard link or "./x" vs "x" is caught too), 0 if not, -1 on error.
+ * Checked before anything is unlinked: copying a file onto itself would
+ * first delete the source. */
+static int same_file(const struct stat *src_st, const char *dst)
+{
+    struct stat st;
+
+    if (stat(dst, &st) == -1) {
+        if (errno == ENOENT)
+            return 0;
+        bench_error(dst, "stat");
+        return -1;
+    }
+    return st.st_dev == src_st->st_dev && st.st_ino == src_st->st_ino;
+}
+
+static void print_line(char method, size_t bufsize, long long bytes,
+                       const char *target, const char *verify)
+{
+    if (method == 'A' || method == 'C')
+        bufsize = 1;    /* both move one byte per library or system call */
+    printf("BENCH method=%c buf=%lu bytes=%lld target=%s verify=%s\n",
+           method, (unsigned long)bufsize, bytes, target, verify);
+}
+
+static int run_full(const char *src, const struct stat *src_st, const char *dst)
+{
+    char *target;
+    size_t i;
+    long long bytes;
+    int v, rc = 0;
+
+    target = malloc(strlen(dst) + MAX_SUFFIX);
+    if (target == NULL) {
+        bench_error(dst, "malloc");
+        return 1;
+    }
+    for (i = 0; i < NCONFIGS; i++) {
+        sprintf(target, "%s%s", dst, configs[i].suffix);
+        v = same_file(src_st, target);
+        if (v != 0) {
+            if (v == 1)
+                fprintf(stderr, "mycat_bench: %s: same file as the source, refused\n",
+                        target);
+            free(target);
+            return 1;
+        }
+    }
+    for (i = 0; i < NCONFIGS; i++) {
+        sprintf(target, "%s%s", dst, configs[i].suffix);
+        bytes = run_method(configs[i].method, src, target, configs[i].bufsize);
+        if (bytes == -1) {
+            rc = 1;
+            continue;
+        }
+        v = bench_verify(src, target);
+        if (v != 1)
+            rc = 1;
+        print_line(configs[i].method, configs[i].bufsize, bytes, target,
+                   v == 1 ? "OK" : "FAIL");
+    }
+    free(target);
+    return rc;
+}
+
+int bench_mycat(int argc, char *argv[])
+{
+    struct stat src_st;
+    char method = 0;
+    size_t bufsize = 0;
+    int have_b = 0, i = 1, v;
+    long long bytes;
+
+    while (i < argc && argv[i][0] == '-') {
+        if (strcmp(argv[i], "-m") == 0 && i + 1 < argc) {
+            if (strlen(argv[i + 1]) != 1 || strchr("ABCD", argv[i + 1][0]) == NULL) {
+                fprintf(stderr, "mycat_bench: %s: invalid method\n" BENCH_USAGE,
+                        argv[i + 1]);
+                return 2;
+            }
+            method = argv[i + 1][0];
+        } else if (strcmp(argv[i], "-b") == 0 && i + 1 < argc) {
+            if (parse_size(argv[i + 1], &bufsize) == -1) {
+                fprintf(stderr, "mycat_bench: %s: invalid buffer size (1..%lu)\n"
+                        BENCH_USAGE, argv[i + 1], BENCH_MAX_BUF);
+                return 2;
+            }
+            have_b = 1;
+        } else {
+            fprintf(stderr, BENCH_USAGE);
+            return 2;
+        }
+        i += 2;
+    }
+    if (argc - i != 2) {
+        fprintf(stderr, BENCH_USAGE);
+        return 2;
+    }
+    if (method == 0 && have_b) {
+        fprintf(stderr, "mycat_bench: -b needs -m B or -m D\n" BENCH_USAGE);
+        return 2;
+    }
+    if ((method == 'B' || method == 'D') && !have_b) {
+        fprintf(stderr, "mycat_bench: -m %c needs -b bytes\n" BENCH_USAGE, method);
+        return 2;
+    }
+
+    if (stat(argv[i], &src_st) == -1) {
+        bench_error(argv[i], "stat");
+        return 1;
+    }
+    if (!S_ISREG(src_st.st_mode)) {
+        fprintf(stderr, "mycat_bench: %s: not a regular file\n", argv[i]);
+        return 1;
+    }
+    if (method == 0)
+        return run_full(argv[i], &src_st, argv[i + 1]);
+
+    /* One configuration, no verification: an external /usr/bin/time then
+     * measures only the copy (the experiment script runs cmp afterwards). */
+    v = same_file(&src_st, argv[i + 1]);
+    if (v != 0) {
+        if (v == 1)
+            fprintf(stderr, "mycat_bench: %s: same file as the source, refused\n",
+                    argv[i + 1]);
+        return 1;
+    }
+    bytes = run_method(method, argv[i], argv[i + 1], bufsize);
+    if (bytes == -1)
+        return 1;
+    print_line(method, bufsize, bytes, argv[i + 1], "SKIP");
+    return 0;
+}
