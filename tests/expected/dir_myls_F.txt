@@ -1,0 +1,5 @@
+Zed.txt
+dir/
+file.txt
+link@
+run.sh*
