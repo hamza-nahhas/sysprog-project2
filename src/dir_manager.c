@@ -168,3 +168,25 @@ int dm_myls(int argc, char *argv[])
     names_free(&nl);
     return status;
 }
+
+void dm_format_size(unsigned long long bytes, char *buf, size_t len)
+{
+    static const char *const units[] = { "KiB", "MiB", "GiB", "TiB", "PiB", "EiB" };
+    const size_t nunits = sizeof units / sizeof units[0];
+
+    if (buf == NULL || len == 0)
+        return;
+    if (bytes < 1024) {
+        /* below 1 KiB the exact integer is clearer than "0.50 KiB" */
+        snprintf(buf, len, "%llu B", bytes);
+        return;
+    }
+
+    double value = (double)bytes / 1024.0;
+    size_t u = 0;
+    while (value >= 1024.0 && u + 1 < nunits) {
+        value /= 1024.0;
+        u++;
+    }
+    snprintf(buf, len, "%.2f %s", value, units[u]);
+}
