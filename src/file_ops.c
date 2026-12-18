@@ -231,7 +231,9 @@ static int unlink_demo(const char *path)
     /* Only a regular file shows the effect: open() would follow a symlink to
      * another inode while unlink() removes the link itself, and a directory
      * cannot be unlinked at all. O_NOFOLLOW makes open() fail (ELOOP) if the
-     * name became a symlink after the lstat() check. */
+     * name became a symlink after the lstat() check, and O_NONBLOCK keeps it
+     * from waiting for a writer if the name became a FIFO (no effect on a
+     * regular file). */
     if (lstat(path, &st) == -1) {
         fo_error("myunlink", path, "lstat");
         return 1;
@@ -240,7 +242,7 @@ static int unlink_demo(const char *path)
         fprintf(stderr, "myunlink: %s: -k needs a regular file\n", path);
         return 1;
     }
-    fd = open(path, O_RDONLY | O_NOFOLLOW);
+    fd = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
     if (fd == -1) {
         fo_error("myunlink", path, "open");
         return 1;
