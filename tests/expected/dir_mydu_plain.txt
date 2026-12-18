@@ -1,0 +1,3 @@
+mydu: path=tree mode=inode-tracking
+mydu: files=3 dirs=3 hardlinks_skipped=0 symlinks_skipped=0 errors=0
+mydu: total=6696 bytes (6.54 KiB)
