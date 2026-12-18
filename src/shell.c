@@ -1,12 +1,41 @@
 /* shell.c - parser, executor and read loop of minishell (Student 1). */
 #include "shell.h"
 
+#include "bench.h"
+#include "dir_manager.h"
+#include "file_ops.h"
+
 #include <ctype.h>
 #include <errno.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+/* Status of the last command, needed by "exit" without an argument. It is a
+ * file-scope variable because sh_execute's signature (CONTRACT 4.2) has no
+ * parameter for it; sh_loop keeps it up to date. */
+static int sh_last_status = 0;
+
+/* Built-ins that run in the forked child, so their output can be redirected
+ * like that of an external program (CONTRACT section 6). */
+static const struct {
+    const char *name;
+    builtin_fn fn;
+} sh_builtins[] = {
+    { "myls", dm_myls },
+    { "mydu", dm_mydu },
+    { "mylink", fo_mylink },
+    { "mysymlink", fo_mysymlink },
+    { "myreadlink", fo_myreadlink },
+    { "mychmod", fo_mychmod },
+    { "myumask", fo_myumask },
+    { "myunlink", fo_myunlink },
+    { "mycat_bench", bench_mycat },
+};
 
 /* ------------------------------------------------------------------ parser */
 
@@ -231,4 +260,141 @@ void sh_free_command(command_t *cmd)
     }
     cmd->argc = 0;
     cmd->nredirs = 0;
+}
+
+/* ---------------------------------------------------------------- executor */
+
+/* "exit" and "cd" must run in the shell process itself: in a child, chdir()
+ * would change only the child's directory and exit would end only the child. */
+static int sh_builtin_exit(const command_t *cmd, int *should_exit)
+{
+    long v;
+    char *end;
+
+    if (cmd->argc > 2) {
+        fprintf(stderr, "minishell: exit: too many arguments\n");
+        fprintf(stderr, "usage: exit [status]\n");
+        return 2;
+    }
+    if (cmd->argc == 1) {
+        *should_exit = 1;
+        return sh_last_status;
+    }
+    errno = 0;
+    v = strtol(cmd->argv[1], &end, 10);
+    if (errno != 0 || end == cmd->argv[1] || *end != '\0') {
+        fprintf(stderr, "minishell: exit: %s: numeric argument required\n", cmd->argv[1]);
+        return 2;
+    }
+    *should_exit = 1;
+    /* The kernel keeps only the low 8 bits of an exit status (0..255). */
+    return (int)(((v % 256) + 256) % 256);
+}
+
+static int sh_builtin_cd(const command_t *cmd)
+{
+    const char *dir;
+
+    if (cmd->argc > 2) {
+        fprintf(stderr, "minishell: cd: too many arguments\n");
+        fprintf(stderr, "usage: cd [dir]\n");
+        return 2;
+    }
+    if (cmd->argc == 1) {
+        dir = getenv("HOME");
+        if (dir == NULL || dir[0] == '\0') {
+            fprintf(stderr, "minishell: cd: HOME not set\n");
+            return 1;
+        }
+    } else {
+        dir = cmd->argv[1];
+    }
+    if (chdir(dir) == -1) {
+        fprintf(stderr, "minishell: cd: %s: %s\n", dir, strerror(errno));
+        return 1;
+    }
+    return 0;
+}
+
+static builtin_fn sh_find_builtin(const char *name)
+{
+    size_t i;
+
+    for (i = 0; i < sizeof(sh_builtins) / sizeof(sh_builtins[0]); i++) {
+        if (strcmp(sh_builtins[i].name, name) == 0)
+            return sh_builtins[i].fn;
+    }
+    return NULL;
+}
+
+/* Runs in the child after fork(); never returns. */
+static void sh_child(const command_t *cmd)
+{
+    builtin_fn fn;
+
+    /* Redirections are applied only here, so the shell's own descriptors
+     * 0, 1 and 2 stay untouched for the next command. */
+    if (redir_apply(cmd->redirs, cmd->nredirs) == -1)
+        _exit(1);
+
+    fn = sh_find_builtin(cmd->argv[0]);
+    if (fn != NULL) {
+        int status = fn(cmd->argc, (char **)cmd->argv);
+
+        /* _exit() skips stdio cleanup, so the built-in's buffered output has
+         * to be written out here or it would be lost. */
+        fflush(NULL);
+        _exit(status);
+    }
+
+    /* execvp searches PATH when argv[0] has no '/', like a real shell. It
+     * returns only on failure. */
+    execvp(cmd->argv[0], cmd->argv);
+    if (errno == ENOENT) {
+        fprintf(stderr, "minishell: %s: command not found\n", cmd->argv[0]);
+        _exit(127);
+    }
+    fprintf(stderr, "minishell: %s: %s\n", cmd->argv[0], strerror(errno));
+    _exit(126);
+}
+
+int sh_execute(const command_t *cmd, int *should_exit)
+{
+    pid_t pid;
+    int st;
+
+    *should_exit = 0;
+    if (cmd->argc == 0)
+        return 0;
+    /* Their redirections are ignored (stated limitation): applying them would
+     * change the shell's own descriptors for all later commands. */
+    if (strcmp(cmd->argv[0], "exit") == 0)
+        return sh_builtin_exit(cmd, should_exit);
+    if (strcmp(cmd->argv[0], "cd") == 0)
+        return sh_builtin_cd(cmd);
+
+    /* Anything still in the shell's stdio buffers would be copied into the
+     * child and printed twice, once by each process. */
+    fflush(NULL);
+    pid = fork();
+    if (pid == -1) {
+        perror("minishell: fork");
+        return 1;
+    }
+    if (pid == 0)
+        sh_child(cmd);
+
+    /* Waiting for this exact pid keeps the commands sequential and reaps the
+     * child, so no zombie is left behind. EINTR only means a signal arrived. */
+    while (waitpid(pid, &st, 0) == -1) {
+        if (errno != EINTR) {
+            perror("minishell: waitpid");
+            return 1;
+        }
+    }
+    if (WIFEXITED(st))
+        return WEXITSTATUS(st);
+    if (WIFSIGNALED(st))
+        return 128 + WTERMSIG(st);
+    return 1;
 }
