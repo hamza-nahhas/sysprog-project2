@@ -310,8 +310,19 @@ static int du_visit_child(du_walk_t *w, char *full, const struct stat *st)
          * tree, and the target's bytes belong to the target's own tree. */
         out->symlinks_skipped++;
     } else if (S_ISREG(st->st_mode)) {
-        out->total_bytes += (unsigned long long)st->st_size;
-        out->files++;
+        /* With st_nlink == 1 no other name can lead here again, so only
+         * files with more links need to be remembered. */
+        int multi = w->track_inodes && st->st_nlink > 1;
+        if (multi && inode_set_contains(&w->files_seen, st->st_dev, st->st_ino)) {
+            out->hardlinks_skipped++;   /* same data already counted */
+        } else {
+            if (multi && inode_set_insert(&w->files_seen, st->st_dev, st->st_ino) != 0) {
+                free(full);
+                return -1;
+            }
+            out->total_bytes += (unsigned long long)st->st_size;
+            out->files++;
+        }
     } else if (S_ISDIR(st->st_mode)) {
         /* Directories are always tracked, even with -n: a bind mount can
          * make a directory appear inside itself and the walk would not end. */
