@@ -468,11 +468,9 @@ static int run_full(const char *src, const struct stat *src_st, const char *dst)
     for (i = 0; i < NCONFIGS; i++) {
         sprintf(target, "%s%s", dst, configs[i].suffix);
         bytes = run_method(configs[i].method, src, target, configs[i].bufsize);
-        if (bytes == -1) {
-            rc = 1;
-            continue;
-        }
-        v = bench_verify(src, target);
+        /* A failed copy still gets its line (bytes=-1), so the output always
+         * has one line per configuration in the same order. */
+        v = bytes == -1 ? 0 : bench_verify(src, target);
         if (v != 1)
             rc = 1;
         print_line(configs[i].method, configs[i].bufsize, bytes, target,

@@ -78,6 +78,12 @@ ln src.bin same.bin
 run_sh "mycat_bench -m A src.bin same.bin"
 assert_eq T15 "target = source (hard link) is refused, status 1" "1" "$SH_RC"
 assert_eq T15 "refused run leaves the source intact" "307200" "$(stat -c %s src.bin)"
+# a copy that fails still prints its line: always 10 lines, in the same order
+run_sh "mycat_bench src.bin nodir/dst"
+assert_eq T15 "failed copies: one bytes=-1 verify=FAIL line each, status 1" \
+    "10 1" "$(printf '%s\n' "$SH_OUT" | grep -c ' bytes=-1 target=nodir/dst\.[A-D0-9]* verify=FAIL$') $SH_RC"
+assert_eq T15 "failed copies keep the configuration order" \
+    "$(cut -d' ' -f2,3 "$EXP/fileops_bench.txt")" "$(printf '%s\n' "$SH_OUT" | cut -d' ' -f2,3)"
 if [ -x /usr/bin/time ]; then
     printf '%s\n' "mycat_bench -m B -b 8192 src.bin one.bin" |
         LC_ALL=C timeout 30 /usr/bin/time -f "%e %U %S" -o t.txt "$MINISHELL" > one.out 2>&1
