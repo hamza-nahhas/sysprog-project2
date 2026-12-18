@@ -1,0 +1,6 @@
+minishell: syntax error: missing file name after '>'
+minishell: syntax error: unclosed quote
+minishell: syntax error: missing command before redirection
+minishell: syntax error: expected a descriptor 0-9 after '2>&'
+minishell: syntax error: missing file name after '<'
+minishell: nosuchcmd_xyz: command not found
