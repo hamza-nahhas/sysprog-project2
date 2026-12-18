@@ -439,3 +439,34 @@ int dm_du_compute(const char *root, int track_inodes, du_result_t *out)
     inode_set_free(&w.files_seen);
     return rc;
 }
+
+int dm_mydu(int argc, char *argv[])
+{
+    int track = 1;
+    const char *dir = NULL;
+
+    for (int i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "-n") == 0) {
+            track = 0;
+        } else if (argv[i][0] == '-' || dir != NULL) {
+            fprintf(stderr, "usage: mydu [-n] [directory]\n");
+            return 2;
+        } else {
+            dir = argv[i];
+        }
+    }
+    if (dir == NULL)
+        dir = ".";
+
+    du_result_t r;
+    if (dm_du_compute(dir, track, &r) != 0)
+        return 1;               /* the error is already printed */
+
+    char human[32];
+    dm_format_size(r.total_bytes, human, sizeof human);
+    printf("mydu: path=%s mode=%s\n", dir, track ? "inode-tracking" : "no-tracking");
+    printf("mydu: files=%ld dirs=%ld hardlinks_skipped=%ld symlinks_skipped=%ld errors=%ld\n",
+           r.files, r.dirs, r.hardlinks_skipped, r.symlinks_skipped, r.errors);
+    printf("mydu: total=%llu bytes (%s)\n", r.total_bytes, human);
+    return r.errors ? 1 : 0;
+}
