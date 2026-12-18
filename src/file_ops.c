@@ -277,8 +277,13 @@ static int unlink_demo(const char *path)
     printf("UNLINK_DEMO fstat nlink=%llu size=%llu\n",
            (unsigned long long)st.st_nlink, (unsigned long long)st.st_size);
 
-    while ((n = read(fd, buf, sizeof buf)) > 0)
-        total += n;
+    for (;;) {
+        n = read(fd, buf, sizeof buf);
+        if (n > 0)
+            total += n;
+        else if (n == 0 || errno != EINTR)
+            break;
+    }
     if (n == -1) {
         fo_error("myunlink", path, "read");
         close(fd);

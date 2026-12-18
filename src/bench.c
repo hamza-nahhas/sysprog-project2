@@ -70,6 +70,18 @@ static int close_pair(int in, int out, const char *src, const char *dst)
     return rc;
 }
 
+/* read() that is started again when a signal interrupts it before any data
+ * arrives; any other result goes back to the caller unchanged. */
+static ssize_t read_retry(int fd, void *buf, size_t len)
+{
+    ssize_t n;
+
+    do
+        n = read(fd, buf, len);
+    while (n == -1 && errno == EINTR);
+    return n;
+}
+
 /* write() may write fewer bytes than asked (signal, full disk or pipe),
  * so the rest is written in further calls. Returns 0, or -1 with errno set. */
 static int write_all(int fd, const char *buf, size_t len)
@@ -103,7 +115,7 @@ long long bench_copy_sys_byte(const char *src, const char *dst)
     if (open_pair(src, dst, &in, &out) == -1)
         return -1;
     /* Two system calls per byte: this per-call cost is what method A measures. */
-    while ((n = read(in, &c, 1)) == 1) {
+    while ((n = read_retry(in, &c, 1)) == 1) {
         if (write_all(out, &c, 1) == -1) {
             bench_error(dst, "write");
             ok = 0;
@@ -142,7 +154,7 @@ long long bench_copy_sys_buf(const char *src, const char *dst, size_t bufsize)
     }
     /* read() returns 0 only at end of file; a short read is normal and the
      * n bytes it returned are simply copied. */
-    while ((n = read(in, buf, bufsize)) > 0) {
+    while ((n = read_retry(in, buf, bufsize)) > 0) {
         if (write_all(out, buf, (size_t)n) == -1) {
             bench_error(dst, "write");
             ok = 0;
@@ -297,12 +309,9 @@ static ssize_t read_full(int fd, char *buf, size_t len)
     ssize_t n;
 
     while (got < len) {
-        n = read(fd, buf + got, len - got);
-        if (n == -1) {
-            if (errno == EINTR)
-                continue;
+        n = read_retry(fd, buf + got, len - got);
+        if (n == -1)
             return -1;
-        }
         if (n == 0)
             break;
         got += (size_t)n;
