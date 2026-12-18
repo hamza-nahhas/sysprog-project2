@@ -190,3 +190,241 @@ void dm_format_size(unsigned long long bytes, char *buf, size_t len)
     }
     snprintf(buf, len, "%.2f %s", value, units[u]);
 }
+
+/* ---------------------------------------------------------------------------
+ * mydu
+ * ------------------------------------------------------------------------- */
+
+/* A (st_dev, st_ino) pair names one file uniquely on the whole system:
+ * inode numbers are only unique inside one file system, so st_ino alone
+ * could confuse two different files on two different mounts. */
+typedef struct {
+    dev_t dev;
+    ino_t ino;
+} inode_key_t;
+
+/* Unsorted growing array. Lookup is a linear search, O(n) per call, so a
+ * walk that stores n inodes costs O(n^2) comparisons in the worst case.
+ * That is fine here because only directories and files with st_nlink > 1
+ * are stored; a hash table would be the next step for huge trees. */
+typedef struct {
+    inode_key_t *items;
+    size_t       count;
+    size_t       cap;
+} inode_set_t;
+
+static void inode_set_free(inode_set_t *s)
+{
+    free(s->items);
+    s->items = NULL;
+    s->count = s->cap = 0;
+}
+
+static int inode_set_contains(const inode_set_t *s, dev_t dev, ino_t ino)
+{
+    for (size_t i = 0; i < s->count; i++)
+        if (s->items[i].ino == ino && s->items[i].dev == dev)
+            return 1;
+    return 0;
+}
+
+/* Returns 0, or -1 if realloc failed (the set is unchanged then). */
+static int inode_set_insert(inode_set_t *s, dev_t dev, ino_t ino)
+{
+    if (s->count == s->cap) {
+        size_t ncap = s->cap ? s->cap * 2 : 64;
+        inode_key_t *tmp = realloc(s->items, ncap * sizeof *tmp);
+        if (tmp == NULL)
+            return -1;
+        s->items = tmp;
+        s->cap = ncap;
+    }
+    s->items[s->count].dev = dev;
+    s->items[s->count].ino = ino;
+    s->count++;
+    return 0;
+}
+
+/* Stack of malloc'ed directory paths still to visit. An explicit stack
+ * instead of recursion: depth is limited by memory, not by the call stack,
+ * and no DIR* has to stay open while a subdirectory is being read. */
+typedef struct {
+    char  **items;
+    size_t  count;
+    size_t  cap;
+} path_stack_t;
+
+/* Takes ownership of path on success; on failure the caller still owns it. */
+static int path_push(path_stack_t *st, char *path)
+{
+    if (st->count == st->cap) {
+        size_t ncap = st->cap ? st->cap * 2 : 32;
+        char **tmp = realloc(st->items, ncap * sizeof *tmp);
+        if (tmp == NULL)
+            return -1;
+        st->items = tmp;
+        st->cap = ncap;
+    }
+    st->items[st->count++] = path;
+    return 0;
+}
+
+/* Returns the top path (caller frees it), or NULL when the stack is empty. */
+static char *path_pop(path_stack_t *st)
+{
+    return st->count ? st->items[--st->count] : NULL;
+}
+
+static void path_stack_free(path_stack_t *st)
+{
+    for (size_t i = 0; i < st->count; i++)
+        free(st->items[i]);
+    free(st->items);
+    st->items = NULL;
+    st->count = st->cap = 0;
+}
+
+typedef struct {
+    int           track_inodes;
+    inode_set_t   dirs_seen;
+    inode_set_t   files_seen;
+    path_stack_t  todo;
+    du_result_t  *out;
+} du_walk_t;
+
+static void du_report(du_walk_t *w, const char *path, const char *op, int err)
+{
+    fprintf(stderr, "mydu: %s: %s: %s\n", path, op, strerror(err));
+    w->out->errors++;
+}
+
+/* Classifies one child that is already lstat'ed. full is malloc'ed; it is
+ * pushed (ownership moves to the stack) or freed here. Returns -1 only when
+ * memory runs out. */
+static int du_visit_child(du_walk_t *w, char *full, const struct stat *st)
+{
+    du_result_t *out = w->out;
+
+    if (S_ISLNK(st->st_mode)) {
+        /* Never followed: a link to ".." or to "/" would loop or leave the
+         * tree, and the target's bytes belong to the target's own tree. */
+        out->symlinks_skipped++;
+    } else if (S_ISREG(st->st_mode)) {
+        out->total_bytes += (unsigned long long)st->st_size;
+        out->files++;
+    } else if (S_ISDIR(st->st_mode)) {
+        /* Directories are always tracked, even with -n: a bind mount can
+         * make a directory appear inside itself and the walk would not end. */
+        if (!inode_set_contains(&w->dirs_seen, st->st_dev, st->st_ino)) {
+            if (inode_set_insert(&w->dirs_seen, st->st_dev, st->st_ino) != 0 ||
+                path_push(&w->todo, full) != 0) {
+                free(full);
+                return -1;
+            }
+            out->dirs++;
+            return 0;           /* the stack owns full now */
+        }
+    }
+    /* sockets, FIFOs and device files hold no data bytes: ignored */
+    free(full);
+    return 0;
+}
+
+/* Reads every entry of the open directory d, then closes it. Subdirectories
+ * are only pushed, not opened, so the caller opens the next one after this
+ * closedir(): at most one DIR* is open during the whole walk. Returns -1
+ * only when memory runs out. */
+static int du_scan_dir(du_walk_t *w, const char *path, DIR *d)
+{
+    int rc = 0;
+
+    for (;;) {
+        /* NULL means end of directory or an error; errno tells which. */
+        errno = 0;
+        struct dirent *de = readdir(d);
+        if (de == NULL) {
+            if (errno != 0)
+                du_report(w, path, "readdir", errno);
+            break;
+        }
+        if (strcmp(de->d_name, ".") == 0 || strcmp(de->d_name, "..") == 0)
+            continue;
+
+        char *full = join_path(path, de->d_name);
+        if (full == NULL) {
+            rc = -1;
+            break;
+        }
+        /* lstat, not stat: a symlink must be seen as a link so it can be
+         * skipped; stat would silently follow it. d_type is not POSIX. */
+        struct stat st;
+        if (lstat(full, &st) != 0) {
+            du_report(w, full, "lstat", errno);
+            free(full);
+            continue;
+        }
+        if (du_visit_child(w, full, &st) != 0) {
+            rc = -1;
+            break;
+        }
+    }
+
+    if (closedir(d) != 0)
+        du_report(w, path, "closedir", errno);
+    return rc;
+}
+
+int dm_du_compute(const char *root, int track_inodes, du_result_t *out)
+{
+    du_walk_t w;
+    struct stat st;
+
+    memset(out, 0, sizeof *out);
+    memset(&w, 0, sizeof w);
+    w.track_inodes = track_inodes;
+    w.out = out;
+
+    if (lstat(root, &st) != 0) {
+        fprintf(stderr, "mydu: %s: lstat: %s\n", root, strerror(errno));
+        return -1;
+    }
+    if (S_ISLNK(st.st_mode)) {
+        fprintf(stderr, "mydu: %s: is a symbolic link (not followed)\n", root);
+        return -1;
+    }
+    if (!S_ISDIR(st.st_mode)) {
+        fprintf(stderr, "mydu: %s: %s\n", root, strerror(ENOTDIR));
+        return -1;
+    }
+    DIR *d = opendir(root);
+    if (d == NULL) {
+        fprintf(stderr, "mydu: %s: opendir: %s\n", root, strerror(errno));
+        return -1;
+    }
+
+    int rc = 0;
+    if (inode_set_insert(&w.dirs_seen, st.st_dev, st.st_ino) != 0) {
+        closedir(d);
+        rc = -1;
+    } else {
+        out->dirs = 1;
+        rc = du_scan_dir(&w, root, d);     /* closes d */
+    }
+
+    char *path;
+    while (rc == 0 && (path = path_pop(&w.todo)) != NULL) {
+        d = opendir(path);
+        if (d == NULL)
+            du_report(&w, path, "opendir", errno);
+        else
+            rc = du_scan_dir(&w, path, d);
+        free(path);
+    }
+
+    if (rc != 0)
+        fprintf(stderr, "mydu: %s: %s\n", root, strerror(ENOMEM));
+    path_stack_free(&w.todo);
+    inode_set_free(&w.dirs_seen);
+    inode_set_free(&w.files_seen);
+    return rc;
+}
