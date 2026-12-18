@@ -105,6 +105,15 @@ static int sh_is_redir_start(const char *p)
     return *p == '<' || *p == '>' || (sh_is_digit(*p) && (p[1] == '<' || p[1] == '>'));
 }
 
+/* A token of 2 or more digits directly followed by '<' or '>' ("10> f"):
+ * CONTRACT 4.1 allows only descriptors 0..9. */
+static int sh_multi_digit_fd(const char *p)
+{
+    size_t n = strspn(p, "0123456789");
+
+    return n >= 2 && (p[n] == '<' || p[n] == '>');
+}
+
 /* Parses one redirection operator at *pp: [N]> [N]>> [N]< followed by a file
  * name, or [N]>&M. The caller has checked that *pp starts an operator.
  * Returns 0 and fills *r (r->path malloc'ed), or -1 with a message in err. */
@@ -165,7 +174,7 @@ static int sh_read_redir(const char **pp, char *buf, redir_t *r, char *err, size
         /* "ls > 2>&1" must not create a file named "2": another operator
          * here means the file name is missing, as in bash. "ls > 2" stays a
          * valid file name because no '<' or '>' follows the digit. */
-        if (sh_is_redir_start(p)) {
+        if (sh_is_redir_start(p) || sh_multi_digit_fd(p)) {
             sh_set_err(err, errlen, "missing file name after '%.*s'", oplen, op);
             return -1;
         }
@@ -205,6 +214,13 @@ int sh_parse(const char *line, command_t *cmd, char *err, size_t errlen)
         if (*p == '\0')
             break;
 
+        if (sh_multi_digit_fd(p)) {
+            /* bash would read "10>" as descriptor 10; treating "10" as an
+             * argument instead would silently do something else. */
+            sh_set_err(err, errlen, "descriptor must be 0-9 in '%.*s'",
+                       (int)strspn(p, "0123456789") + 1, p);
+            goto fail;
+        }
         if (sh_is_redir_start(p)) {
             if (cmd->nredirs == SH_MAX_REDIRS) {
                 sh_set_err(err, errlen, "too many redirections (max %d)", SH_MAX_REDIRS);
