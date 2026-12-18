@@ -1,0 +1,2 @@
+mychmod: f.txt 0644 -> 0640
+myumask: old=0022 new=0077 requested=0666 actual=0600 file=umask_demo.txt

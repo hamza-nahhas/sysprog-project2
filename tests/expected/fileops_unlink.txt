@@ -1,0 +1,5 @@
+UNLINK_DEMO open fd=N file=data.txt nlink=1
+UNLINK_DEMO unlink done name_exists=no
+UNLINK_DEMO fstat nlink=0 size=5000
+UNLINK_DEMO read_after_unlink=5000 bytes
+UNLINK_DEMO close done (last reference gone, kernel frees the inode)
