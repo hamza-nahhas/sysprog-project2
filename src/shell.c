@@ -398,3 +398,48 @@ int sh_execute(const command_t *cmd, int *should_exit)
         return 128 + WTERMSIG(st);
     return 1;
 }
+
+/* --------------------------------------------------------------- read loop */
+
+int sh_loop(FILE *in, int interactive)
+{
+    char *line = NULL;
+    size_t cap = 0;
+    char err[256];
+
+    sh_last_status = 0;
+    for (;;) {
+        command_t cmd;
+        int should_exit = 0;
+        int rc;
+
+        if (interactive) {
+            fputs(SH_PROMPT, stdout);
+            fflush(stdout);
+        }
+        /* getline() grows the buffer itself, so there is no line length limit. */
+        errno = 0;
+        if (getline(&line, &cap, in) == -1) {
+            if (ferror(in))
+                perror("minishell: getline");
+            if (interactive)
+                putchar('\n');
+            break;
+        }
+
+        rc = sh_parse(line, &cmd, err, sizeof(err));
+        if (rc == 0)
+            continue;    /* blank line: the last status is kept */
+        if (rc == -1) {
+            fprintf(stderr, "minishell: syntax error: %s\n", err);
+            sh_last_status = 2;
+            continue;
+        }
+        sh_last_status = sh_execute(&cmd, &should_exit);
+        sh_free_command(&cmd);
+        if (should_exit)
+            break;
+    }
+    free(line);
+    return sh_last_status;
+}
