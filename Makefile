@@ -51,7 +51,7 @@ valgrind: $(TARGET)
 	@rm -rf $(VG_DIR) && \
 	for pass in mem fd; do \
 	    d=$(VG_DIR)/$$pass; extra=; \
-	    if [ $$pass = fd ]; then extra=--track-fds=yes; fi; \
+	    if [ $$pass = fd ]; then extra="--track-fds=yes --leak-check=no"; fi; \
 	    mkdir -p $$d && head -c 4096 /dev/urandom > $$d/s4k.bin && \
 	    echo data > $$d/f.txt && echo data > $$d/k.txt && printf '$(VG_CMDS)\n' > $$d/cmds.txt && \
 	    (cd $$d && cat cmds.txt | $(VALGRIND) $(VG_FLAGS) $$extra --log-file=vg.%p.log \
@@ -64,7 +64,7 @@ valgrind: $(TARGET)
 	cat $(VG_DIR)/mem/vg.*.log | grep -E 'ERROR SUMMARY: [1-9]|lost: [1-9]'; \
 	errs=$$(cat $(VG_DIR)/mem/vg.*.log | grep -cE 'ERROR SUMMARY: [1-9]'); \
 	fds=$$(cat $(VG_DIR)/fd/vg.*.log | awk '/Open file descriptor [0-9]+:/ { split($$0, a, "descriptor "); if (a[2] + 0 > 2) { pend = 1; next } } pend { if ($$0 !~ /inherited from parent/) c++; pend = 0 } END { print c + 0 }'); \
-	echo "valgrind $$($(VALGRIND) --version): $$procs processes, $$errs with errors, $$fds unclosed descriptors (logs in $(VG_DIR))"; \
+	echo "$$($(VALGRIND) --version): $$procs processes, $$errs with errors, $$fds unclosed descriptors (logs in $(VG_DIR))"; \
 	test "$$errs" -eq 0 && test "$$fds" -eq 0
 
 clean:
