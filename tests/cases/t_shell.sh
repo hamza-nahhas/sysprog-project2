@@ -7,14 +7,16 @@ EXP="$REPO_ROOT/tests/expected"
 new_case_dir t01
 run_sh "/bin/echo hi"
 assert_eq T01 "/bin/echo hi prints hi" "hi" "$SH_OUT"
-before=$(date +%s)
+# Milliseconds (GNU date): with whole seconds a shell that did not wait could
+# still see a difference of 1 when the start falls just before a second boundary.
+before=$(date +%s%3N)
 run_sh "sleep 1
-date +%s"
+date +%s%3N"
 # date runs only after sleep has been reaped, so its time is at least 1 s later
-if [ -n "$SH_OUT" ] && [ $((SH_OUT - before)) -ge 1 ] 2> /dev/null; then
-    _lib_record PASS T01 "sleep 1 then date: shell waited at least 1 s"
+if [ -n "$SH_OUT" ] && [ $((SH_OUT - before)) -ge 900 ] 2> /dev/null; then
+    _lib_record PASS T01 "sleep 1 then date: shell waited about 1 s (>= 900 ms)"
 else
-    _lib_record FAIL T01 "sleep 1 then date: shell waited at least 1 s" \
+    _lib_record FAIL T01 "sleep 1 then date: shell waited about 1 s (>= 900 ms)" \
         "start=$before date=$SH_OUT"
 fi
 run_sh "false"
@@ -67,7 +69,8 @@ run_sh "sh -c 'echo three >&3' 3> fd3.txt
 sh -c 'echo nine >&9' 9>fd9.txt"
 assert_eq T05 "3> fd3.txt receives what the child writes to fd 3" "three" "$(cat fd3.txt 2> /dev/null)"
 assert_eq T05 "9>fd9.txt (attached form) receives fd 9" "nine" "$(cat fd9.txt 2> /dev/null)"
-run_sh "echo x 3>&8"
+# 8>&- closes fd 8 for this run, so the result does not depend on the runner
+run_sh "echo x 3>&8" 8>&-
 assert_contains T05 "dup of a closed descriptor is reported" "minishell: 3>&8: " "$SH_ERR"
 assert_eq T05 "dup failure: status 1" "1" "$SH_RC"
 
@@ -101,13 +104,28 @@ mkdir sub
 run_sh "cd sub
 pwd
 cd a b
-exit 7"
-assert_eq T11 "cd changes the shell's own directory" "$(pwd -P)/sub" "$SH_OUT"
+exit 7
+echo unreachable"
+# only the pwd line: "echo unreachable" after exit must never run
+assert_eq T11 "cd changes the shell's own directory, exit stops the loop" \
+    "$(pwd -P)/sub" "$SH_OUT"
 assert_contains T11 "cd with 2 arguments is a usage error" "usage: cd" "$SH_ERR"
 assert_eq T11 "exit 7 ends the shell with status 7" "7" "$SH_RC"
 run_sh "exit abc
 echo still here"
 assert_eq T11 "exit abc: error, no exit" "still here" "$SH_OUT"
+run_sh "ls > 2>&1
+ls > 2> err.txt"
+assert_eq T11 "operator instead of a file name is a syntax error" \
+    "$(printf "minishell: syntax error: missing file name after '>'\nminishell: syntax error: missing file name after '>'")" "$SH_ERR"
+check T11 "no file named 2 or err.txt was created" test ! -e 2 -a ! -e err.txt
+run_sh "echo hi 10> o.txt"
+assert_eq T11 "descriptor 10 is a syntax error (only 0-9)" \
+    "minishell: syntax error: descriptor must be 0-9 in '10>'" "$SH_ERR"
+check T11 "no o.txt was created for 10>" test ! -e o.txt
+run_sh "echo hi > 2
+cat 2"
+assert_eq T11 "a file named 2 is still valid after >" "hi" "$SH_OUT"
 
 # T12: quoting
 new_case_dir t12
