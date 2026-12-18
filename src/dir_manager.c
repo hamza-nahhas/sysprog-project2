@@ -5,6 +5,24 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+
+/* Returns a malloc'ed "dir/name" (no double slash when dir already ends in
+ * '/'), or NULL with errno set. */
+static char *join_path(const char *dir, const char *name)
+{
+    size_t dl = strlen(dir);
+    size_t nl = strlen(name);
+    int need_slash = (dl > 0 && dir[dl - 1] != '/');
+    char *p = malloc(dl + (size_t)need_slash + nl + 1);
+    if (p == NULL)
+        return NULL;
+    memcpy(p, dir, dl);
+    if (need_slash)
+        p[dl++] = '/';
+    memcpy(p + dl, name, nl + 1);
+    return p;
+}
 
 /* Growing array of names copied out of readdir(). The copy is needed because
  * readdir() may reuse its struct dirent buffer on the next call. */
@@ -80,6 +98,25 @@ static int read_visible_names(const char *path, name_list_t *nl)
     return rc;
 }
 
+static int cmp_names(const void *a, const void *b)
+{
+    /* strcmp gives plain C byte order, independent of the locale */
+    return strcmp(*(char *const *)a, *(char *const *)b);
+}
+
+/* -F suffix. lstat, not stat: a symlink must show '@' as itself, not the type
+ * of whatever it points to (and a dangling link must not be an error). */
+static const char *type_suffix(const struct stat *st)
+{
+    if (S_ISLNK(st->st_mode))
+        return "@";
+    if (S_ISDIR(st->st_mode))
+        return "/";
+    if (S_ISREG(st->st_mode) && (st->st_mode & (S_IXUSR | S_IXGRP | S_IXOTH)))
+        return "*";
+    return "";
+}
+
 int dm_myls(int argc, char *argv[])
 {
     int classify = 0;
@@ -97,7 +134,6 @@ int dm_myls(int argc, char *argv[])
     }
     if (dir == NULL)
         dir = ".";
-    (void)classify;
 
     name_list_t nl = { NULL, 0, 0 };
     if (read_visible_names(dir, &nl) != 0) {
@@ -105,9 +141,30 @@ int dm_myls(int argc, char *argv[])
         return 1;
     }
 
-    for (size_t i = 0; i < nl.count; i++)
-        printf("%s\n", nl.items[i]);
+    qsort(nl.items, nl.count, sizeof nl.items[0], cmp_names);
+
+    int status = 0;
+    for (size_t i = 0; i < nl.count; i++) {
+        const char *suffix = "";
+        if (classify) {
+            /* An entry that cannot be lstat'ed is still listed, just without
+             * a suffix, and the command reports failure at the end. */
+            char *full = join_path(dir, nl.items[i]);
+            struct stat st;
+            if (full == NULL) {
+                fprintf(stderr, "myls: %s: %s\n", nl.items[i], strerror(errno));
+                status = 1;
+            } else if (lstat(full, &st) != 0) {
+                fprintf(stderr, "myls: %s: %s\n", full, strerror(errno));
+                status = 1;
+            } else {
+                suffix = type_suffix(&st);
+            }
+            free(full);
+        }
+        printf("%s%s\n", nl.items[i], suffix);
+    }
 
     names_free(&nl);
-    return 0;
+    return status;
 }
