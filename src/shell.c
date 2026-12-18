@@ -98,6 +98,13 @@ static int sh_read_word(const char **pp, char *buf)
     return 0;
 }
 
+/* Does p start a redirection operator? A digit counts only directly before
+ * '<' or '>' and only at the start of a token, so "echo a2>f" keeps "a2". */
+static int sh_is_redir_start(const char *p)
+{
+    return *p == '<' || *p == '>' || (sh_is_digit(*p) && (p[1] == '<' || p[1] == '>'));
+}
+
 /* Parses one redirection operator at *pp: [N]> [N]>> [N]< followed by a file
  * name, or [N]>&M. The caller has checked that *pp starts an operator.
  * Returns 0 and fills *r (r->path malloc'ed), or -1 with a message in err. */
@@ -155,8 +162,11 @@ static int sh_read_redir(const char **pp, char *buf, redir_t *r, char *err, size
             sh_set_err(err, errlen, "missing file name after '%.*s'", oplen, op);
             return -1;
         }
-        if (*p == '<' || *p == '>') {
-            sh_set_err(err, errlen, "unexpected '%c' after '%.*s'", *p, oplen, op);
+        /* "ls > 2>&1" must not create a file named "2": another operator
+         * here means the file name is missing, as in bash. "ls > 2" stays a
+         * valid file name because no '<' or '>' follows the digit. */
+        if (sh_is_redir_start(p)) {
+            sh_set_err(err, errlen, "missing file name after '%.*s'", oplen, op);
             return -1;
         }
     }
@@ -171,13 +181,6 @@ static int sh_read_redir(const char **pp, char *buf, redir_t *r, char *err, size
     }
     *pp = p;
     return 0;
-}
-
-/* Does p start a redirection operator? A digit counts only directly before
- * '<' or '>' and only at the start of a token, so "echo a2>f" keeps "a2". */
-static int sh_is_redir_start(const char *p)
-{
-    return *p == '<' || *p == '>' || (sh_is_digit(*p) && (p[1] == '<' || p[1] == '>'));
 }
 
 int sh_parse(const char *line, command_t *cmd, char *err, size_t errlen)
