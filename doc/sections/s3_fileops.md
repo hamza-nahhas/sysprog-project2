@@ -42,9 +42,9 @@ E4 varies method and buffer size (128 B to 64 KiB for B and D) and records real,
 | D fread/fwrite, 8 KiB | 0.013 | 0.013 | 0.013 | 0.013 | 0.000 | 0.011 |
 | D fread/fwrite, 64 KiB | 0.011 | 0.011 | 0.013 | 0.012 | 0.000 | 0.010 |
 
-![Figure 4. E4 real time per copy vs buffer size (log scales); A and C as reference lines.](../charts/e4_real_vs_buffer.png){width=49%} ![Figure 5. E4 mean user and sys time per copy; A has its own scale.](../charts/e4_user_sys.png){width=49%}
+![E4 real time vs buffer size](../charts/e4_real_vs_buffer.png){width=49%} ![E4 user/sys split](../charts/e4_user_sys.png){width=49%}
 
-Figure 4 shows real time against buffer size; Figure 5 the user/sys split.
+**Figure 4.** E4 real time per copy vs buffer size (log scales); A and C as reference lines. **Figure 5.** E4 mean user and sys time per copy; A has its own scale.
 
 <!-- PART:discussion -->
 ### Buffers decide the cost
