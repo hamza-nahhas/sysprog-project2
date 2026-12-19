@@ -1,0 +1,22 @@
+# date: 2026-12-19 17:25:39 +0300
+# kernel: Linux 7.2.12-orbstack-00394-gbecdd6130068
+# distribution: Ubuntu 24.04.5 LTS
+# cpu: -
+# cores: 7
+# ram: 3.9 GiB
+# filesystem: btrfs (/home/obadafadi/e1run.E2cl/experiments/work/e1)
+# gcc: gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+# command: sh -c 'echo OUTPUT-LINE; echo ERR >&2'
+id,redirections,shell,stdout_target,stderr_target,files,terminal_stdout,terminal_stderr,status,same_as_bash
+1,>f 2>&1,minishell,f,f,f="OUTPUT-LINE\nERR\n",,,0,yes
+1,>f 2>&1,bash,f,f,f="OUTPUT-LINE\nERR\n",,,0,yes
+2,2>&1 >f,minishell,f,terminal-stdout,f="OUTPUT-LINE\n",ERR\n,,0,yes
+2,2>&1 >f,bash,f,terminal-stdout,f="OUTPUT-LINE\n",ERR\n,,0,yes
+3,2>e >o,minishell,o,e,e="ERR\n" o="OUTPUT-LINE\n",,,0,yes
+3,2>e >o,bash,o,e,e="ERR\n" o="OUTPUT-LINE\n",,,0,yes
+4,>>f 2>&1 (f pre-seeded),minishell,f,f,f="seed\nOUTPUT-LINE\nERR\n",,,0,yes
+4,>>f 2>&1 (f pre-seeded),bash,f,f,f="seed\nOUTPUT-LINE\nERR\n",,,0,yes
+5,2>&1,minishell,terminal-stdout,terminal-stdout,(none),OUTPUT-LINE\nERR\n,,0,yes
+5,2>&1,bash,terminal-stdout,terminal-stdout,(none),OUTPUT-LINE\nERR\n,,0,yes
+6,>f 2>f,minishell,overwritten in f,f,f="ERR\nUT-LINE\n",,,0,yes
+6,>f 2>f,bash,overwritten in f,f,f="ERR\nUT-LINE\n",,,0,yes
