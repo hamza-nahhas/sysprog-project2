@@ -17,7 +17,10 @@ cpu=$(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | sed 's/^ *//')
 if [ -z "$cpu" ]; then    # e.g. ARM: no "model name" in /proc/cpuinfo
     cpu=$(lscpu 2> /dev/null | sed -n 's/^Model name: *//p' | head -n 1)
 fi
-echo "cpu: ${cpu:-unknown}"
+if [ -z "$cpu" ] || [ "$cpu" = "-" ]; then    # some ARM VMs: lscpu prints "-"
+    cpu="unknown model ($(uname -m))"
+fi
+echo "cpu: $cpu"
 echo "cores: $(nproc)"
 echo "ram: $(awk '/^MemTotal/ {printf "%.1f GiB", $2 / 1048576}' /proc/meminfo)"
 # the measured files live in the current directory, so its file system matters
