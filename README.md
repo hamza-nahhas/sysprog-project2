@@ -94,12 +94,14 @@ Benchmark methods:
 - C: `fgetc()`/`fputc()`.
 - D: `fread()`/`fwrite()` with an N-byte buffer.
 
-Built-ins return 0 on success, 1 on a runtime error and 2 on a usage error (with a `usage:` line).
+Built-ins return 0 on success, 1 on a runtime error and 2 on a usage error (usually with a
+`usage:` line).
 
 ## Redirection
 
 Operators may be attached to the word (`2>err.txt`) or separated by blanks. A digit is a
-descriptor number only directly before `>` or `<` (`echo a2>f` writes `a2` into `f`). Operators
+descriptor number only at the start of a word and directly before `>` or `<` (`echo a2>f`
+writes `a2` into `f`). Operators
 inside quotes are plain text. Redirections are applied **from left to right** in the child, before
 `execvp()` or the built-in runs:
 
@@ -124,9 +126,10 @@ ls ok.txt missing.txt 2>&1 > out.txt   # fd 2 = copy of the OLD fd 1 (terminal),
 `> f 2>&1` makes both descriptors share one open file description (one offset), while
 `> f 2> f` opens the file twice (two offsets), so the two streams overwrite each other (experiment E1).
 
-Errors: a missing file name, an unclosed quote, a descriptor above 9, more than 64 arguments or
-a redirection without a command is a `minishell: syntax error: ...` (status 2). An unknown command
-gives status 127, a file that cannot be executed 126, a redirection that cannot be opened 1. The
+Errors: a missing file name, an unclosed quote, a descriptor above 9, more than 64 words
+(command plus arguments), more than 16 redirections or a redirection without a command is a
+`minishell: syntax error: ...` (status 2). An unknown command gives status 127, a file that
+cannot be executed 126, a failed redirection (`open()` or `dup2()`) 1. The
 shell always continues with the next line.
 
 ## Tests
@@ -162,7 +165,8 @@ anything fails. The expected outputs are in `tests/expected/`. The current resul
 
 `make valgrind` runs the same script twice:
 - The first pass counts memory errors and definite, indirect and possible leaks.
-- The second pass, with `--track-fds=yes`, counts descriptors a process opened itself and did not close.
+- The second pass, with `--track-fds=yes`, counts descriptors above 2 that a process opened itself
+  and did not close.
 
 Both passes must be clean (checked with valgrind 3.22 and 3.26).
 
@@ -191,9 +195,10 @@ python3 experiments/e4_plot.py
   would change the shell's own descriptors.
 - `myumask` changes the mask only in its child process, so the shell's own mask is unchanged for
   the next command.
-- Descriptor numbers in redirections are limited to 0-9.
-- When stdin is a regular file (`./minishell < script.txt`), stdio has already buffered the rest
-  of the script, so an external command that reads stdin gets nothing from it.
+- Descriptor numbers in redirections are limited to 0-9; at most 64 words and 16 redirections
+  per line.
+- When stdin is not a terminal (`./minishell < script.txt` or a pipe), stdio has already buffered
+  the rest of the script, so an external command that reads stdin may find nothing left.
 - `myls` hides names starting with `.`, like `ls` without `-a`.
 - `mycat_bench` measures copying into the page cache (no `fsync()`).
 
