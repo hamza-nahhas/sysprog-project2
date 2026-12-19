@@ -21,7 +21,8 @@ main.c --> sh_loop(): getline() --> sh_parse() --> command_t {argv[], redirs[]}
                                           fflush(NULL); fork()
                                            |                 |
              parent: waitpid() -> status <-+                 v
-                                                child: redir_apply() (open + dup2, left to right)
+                                                child: redir_apply()
+                                                (open + dup2, in order)
                                                              |
                           +----------------------------------+----------------------+
                           v                                  v                      v
