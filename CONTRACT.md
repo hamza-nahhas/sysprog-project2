@@ -396,6 +396,8 @@ Unexpected results are never deleted; they are discussed.
 E2 resolution: `/usr/bin/time` has 0.01 s resolution, so each timed E2 run executes `mydu <tree>` 10 times in
 one cmdfile and the reported time is divided by 10 (stated in the method). Trees are generated with short
 directory names (`d0/d1/...`) to stay far below `PATH_MAX`.
+E4 resolution: for the same reason each timed E4 run copies the file 10 times in one cmdfile (method A,
+about 14 s per copy, only once), and the reported time per copy is the run's time divided by its number of copies.
 E1 note: `>f 2>f` opens the file twice = two open file descriptions with separate offsets, so the two
 streams overwrite each other; `>f 2>&1` uses dup2 = one shared description and offset. This is a result
 to explain, not a bug.
