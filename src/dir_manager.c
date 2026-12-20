@@ -1,3 +1,5 @@
+/* dir_manager.c - directory listing (myls) and recursive size analysis with
+ * inode tracking (mydu) (Student 2). */
 #include "dir_manager.h"
 
 #include <dirent.h>
