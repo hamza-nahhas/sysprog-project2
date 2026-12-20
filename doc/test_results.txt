@@ -1,0 +1,92 @@
+minishell test suite - 2026-12-19 18:29 - Linux 5.15.167.4-microsoft-standard-WSL2
+ID    RESULT SCENARIO
+T01   PASS   /bin/echo hi prints hi
+T01   PASS   sleep 1 then date: shell waited about 1 s (>= 900 ms)
+T01   PASS   exit status of the child is returned (false -> 1)
+T01   PASS   child killed by SIGKILL gives 128+9
+T02   PASS   > then >> gives exactly the 2 lines
+T02   PASS   nothing printed on the terminal
+T02   PASS   > truncates an existing file
+T02   PASS   operator attached to the word (echo hi2>f)
+T03   PASS   cat < input.txt prints the file
+T03   PASS   missing input file: error names the file
+T03   PASS   missing input file: command skipped, shell continues
+T04a  PASS   out.txt equals bash's result for the same line
+T04a  PASS   out.txt holds the error message
+T04a  PASS   nothing on the terminal (stdout and stderr empty)
+T04b  PASS   only ok.txt in out.txt
+T04b  PASS   the error went to the shell's stdout
+T04b  PASS   nothing on the shell's stderr
+T05   PASS   3> fd3.txt receives what the child writes to fd 3
+T05   PASS   9>fd9.txt (attached form) receives fd 9
+T05   PASS   dup of a closed descriptor is reported
+T05   PASS   dup failure: status 1
+T11   PASS   exact error messages on stderr
+T11   PASS   nothing on stdout
+T11   PASS   unknown command: status 127
+T11   PASS   '> f' did not create f
+T11   PASS   shell continues after a syntax error
+T11   PASS   syntax error: status 2
+T11   PASS   blank lines keep the last status
+T11   PASS   file without execute permission: status 126
+T11   PASS   cd changes the shell's own directory, exit stops the loop
+T11   PASS   cd with 2 arguments is a usage error
+T11   PASS   exit 7 ends the shell with status 7
+T11   PASS   exit abc: error, no exit
+T11   PASS   operator instead of a file name is a syntax error
+T11   PASS   no file named 2 or err.txt was created
+T11   PASS   descriptor 10 is a syntax error (only 0-9)
+T11   PASS   no o.txt was created for 10>
+T11   PASS   a file named 2 is still valid after >
+T12   PASS   echo "a  b" 'c d' keeps the inner blanks
+T12   PASS   the quoted words are exactly 2 arguments
+T12   PASS   an empty quoted string is an argument
+T12   PASS   operators inside quotes are plain text
+T12   PASS   no file was created by a quoted >
+T06   PASS   myls -F: dir/ link@ run.sh*, sorted, hidden names omitted
+T06   PASS   myls without -F prints plain names
+T06   PASS   missing directory: error names the path
+T06   PASS   missing directory: status 1
+T07   PASS   no hard links: mydu output
+T07   PASS   no hard links: total is the sum of the written sizes
+T07   PASS   no hard links: mydu -n counts the same as mydu
+T07   PASS   no hard links: hardlinks_skipped=0
+T07   PASS   hard links: mydu and mydu -n output
+T07   PASS   hard links: mydu counts each inode once
+T07   PASS   hard links: mydu -n is larger by exactly the duplicates
+T13   PASS   symlink loop: walk ends, the link is counted in symlinks_skipped
+T13   PASS   symlink loop: status 0
+T13   PASS   symlink root is not followed
+T13   PASS   symlink root: no report lines, status 1
+T14   PASS   unreadable subdirectory: opendir error on stderr
+T14   PASS   unreadable subdirectory: errors=1, the readable file is still counted
+T14   PASS   unreadable subdirectory: status 1
+T08   PASS   mylink prints the shared inode and links=2
+T08   PASS   hard link has the same inode as the source
+T08   PASS   mysymlink/myreadlink output (also a dangling link)
+T08   PASS   symlink target matches readlink(1)
+T08   PASS   existing target: error names the path, status 1
+T08   PASS   existing target: status 1
+T09   PASS   mychmod 640 and myumask 077 output
+T09   PASS   stat(1) shows mode 640 after mychmod
+T09   PASS   file created under umask 077 has mode 600
+T09   PASS   myumask on an existing file fails (O_EXCL), status 1
+T09   PASS   invalid octal mode is a usage error
+T09   PASS   invalid octal mode: status 2
+T09   PASS   mask does not persist to the next command (old=0022 again)
+T10   PASS   UNLINK_DEMO lines (name gone, nlink=0, 5000 bytes still readable)
+T10   PASS   data.txt no longer exists
+T10   PASS   plain myunlink removes the name
+T10   PASS   plain.txt no longer exists
+T10   PASS   -k refuses a symlink (status 1), target untouched
+T15   PASS   10 BENCH lines, all verify=OK
+T15   PASS   cmp(1) agrees for all 10 targets
+T15   PASS   target = source (hard link) is refused, status 1
+T15   PASS   refused run leaves the source intact
+T15   PASS   failed copies: one bytes=-1 verify=FAIL line each, status 1
+T15   PASS   failed copies keep the configuration order
+T15   PASS   timed run exits with status 0
+T15   PASS   /usr/bin/time recorded one line: real user sys
+T15   PASS   -m B -b 8192 copy is identical (cmp)
+T15   PASS   -m prints verify=SKIP
+Total: 89  PASS: 89  FAIL: 0  SKIP: 0

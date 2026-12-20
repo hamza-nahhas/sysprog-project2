@@ -329,8 +329,11 @@ is enough for the demonstration and leaves the shell unchanged. `main.c` is only
 `make` / `make all` builds `minishell` from `src/*.c` (objects in `build/`, header dependencies with `-MMD -MP`).
 `make test` builds and runs `tests/test_suite.sh`. `make clean` removes `build/`, `minishell`, `tests/tmp/`
 and `experiments/work/`. `make valgrind` runs a short built-in-only command script (myls, mydu, the link
-commands, `mycat_bench` on a 4 KiB file, a syntax error, a redirection) in a temporary directory under
-`valgrind --leak-check=full --show-leak-kinds=definite,indirect,possible --track-fds=yes --trace-children=yes --error-exitcode=1`.
+commands, `mycat_bench` on a 4 KiB file, a syntax error, a redirection) in a temporary directory, twice:
+1. memory pass: `valgrind --leak-check=full --show-leak-kinds=definite,indirect,possible --errors-for-leak-kinds=definite,indirect,possible --trace-children=yes --error-exitcode=1`, any `ERROR SUMMARY` above 0 fails;
+2. descriptor pass: the same with `--track-fds=yes --leak-check=no`; only descriptors above 2 that a process opened
+   itself and did not close fail. (Since valgrind 3.24 the ERROR SUMMARY of this pass also counts fd 1/2 of a
+   redirected child, which `dup2()` opened and `_exit()` closes, so it is not used.)
 Compiler `gcc`, flags section 3.
 
 ## 8. Tests (`tests/`)
