@@ -25,7 +25,8 @@ run_sh "myls"
 assert_eq T06 "myls without -F prints plain names" \
     "$(printf 'Zed.txt\ndir\nfile.txt\nlink\nrun.sh')" "$SH_OUT"
 run_sh "myls missing_dir"
-assert_contains T06 "missing directory: error names the path" "myls: missing_dir:" "$SH_ERR"
+assert_contains T06 "missing directory: error names the path and operation" \
+    "myls: missing_dir: opendir: No such file or directory" "$SH_ERR"
 assert_eq T06 "missing directory: status 1" "1" "$SH_RC"
 
 # T07 (spec 7.1 #7): totals without and with hard links

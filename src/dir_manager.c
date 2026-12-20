@@ -62,7 +62,7 @@ static int read_visible_names(const char *path, name_list_t *nl)
 {
     DIR *d = opendir(path);
     if (d == NULL) {
-        fprintf(stderr, "myls: %s: %s\n", path, strerror(errno));
+        fprintf(stderr, "myls: %s: opendir: %s\n", path, strerror(errno));
         return -1;
     }
 
@@ -74,7 +74,7 @@ static int read_visible_names(const char *path, name_list_t *nl)
         struct dirent *de = readdir(d);
         if (de == NULL) {
             if (errno != 0) {
-                fprintf(stderr, "myls: %s: %s\n", path, strerror(errno));
+                fprintf(stderr, "myls: %s: readdir: %s\n", path, strerror(errno));
                 rc = -1;
             }
             break;
@@ -84,7 +84,8 @@ static int read_visible_names(const char *path, name_list_t *nl)
 
         char *copy = strdup(de->d_name);
         if (copy == NULL || names_push(nl, copy) != 0) {
-            fprintf(stderr, "myls: %s: %s\n", path, strerror(errno));
+            fprintf(stderr, "myls: %s: %s: %s\n", path,
+                    copy == NULL ? "strdup" : "realloc", strerror(errno));
             free(copy);
             rc = -1;
             break;
@@ -92,7 +93,7 @@ static int read_visible_names(const char *path, name_list_t *nl)
     }
 
     if (closedir(d) != 0) {
-        fprintf(stderr, "myls: %s: %s\n", path, strerror(errno));
+        fprintf(stderr, "myls: %s: closedir: %s\n", path, strerror(errno));
         rc = -1;
     }
     return rc;
@@ -152,10 +153,10 @@ int dm_myls(int argc, char *argv[])
             char *full = join_path(dir, nl.items[i]);
             struct stat st;
             if (full == NULL) {
-                fprintf(stderr, "myls: %s: %s\n", nl.items[i], strerror(errno));
+                fprintf(stderr, "myls: %s: malloc: %s\n", nl.items[i], strerror(errno));
                 status = 1;
             } else if (lstat(full, &st) != 0) {
-                fprintf(stderr, "myls: %s: %s\n", full, strerror(errno));
+                fprintf(stderr, "myls: %s: lstat: %s\n", full, strerror(errno));
                 status = 1;
             } else {
                 suffix = type_suffix(&st);
