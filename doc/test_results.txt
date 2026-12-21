@@ -1,4 +1,4 @@
-minishell test suite - 2026-12-19 18:29 - Linux 5.15.167.4-microsoft-standard-WSL2
+minishell test suite - 2026-12-21 16:18 - Linux 5.15.167.4-microsoft-standard-WSL2
 ID    RESULT SCENARIO
 T01   PASS   /bin/echo hi prints hi
 T01   PASS   sleep 1 then date: shell waited about 1 s (>= 900 ms)
@@ -45,7 +45,7 @@ T12   PASS   operators inside quotes are plain text
 T12   PASS   no file was created by a quoted >
 T06   PASS   myls -F: dir/ link@ run.sh*, sorted, hidden names omitted
 T06   PASS   myls without -F prints plain names
-T06   PASS   missing directory: error names the path
+T06   PASS   missing directory: error names the path and operation
 T06   PASS   missing directory: status 1
 T07   PASS   no hard links: mydu output
 T07   PASS   no hard links: total is the sum of the written sizes
