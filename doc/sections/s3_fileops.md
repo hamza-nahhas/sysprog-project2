@@ -49,13 +49,13 @@ E4 varies method and buffer size (128 B to 64 KiB for B and D) and records real,
 <!-- PART:discussion -->
 ### Buffers decide the cost
 
-- **H1 holds.** A took 14.117 s, B with 8 KiB 0.0123 s: about 1145 times faster (B with 128 B: 119 times). A makes about 41.9 million system calls, roughly 0.34 µs each. Sys time is 12.74 s of its 14.12 s.
-- **H2 holds.** In B, 128 B to 1 KiB gave a factor of 5.0, 1 KiB to 8 KiB 1.9, but 8 KiB to 64 KiB only 1.09 (Figure 4). At 8 KiB only 2 560 calls per direction remain. The remaining cost, copying 20 MiB between page cache and user memory, does not depend on the buffer.
+- **H1 is supported.** A took 14.117 s, B with 8 KiB 0.0123 s: about 1145 times faster (B with 128 B: 119 times). A makes about 41.9 million system calls, roughly 0.34 µs each. Sys time is 12.74 s of its 14.12 s.
+- **H2 is supported.** In B, 128 B to 1 KiB gave a factor of 5.0, 1 KiB to 8 KiB 1.9, but 8 KiB to 64 KiB only 1.09 (Figure 4). At 8 KiB only 2 560 calls per direction remain. The remaining cost, copying 20 MiB between page cache and user memory, does not depend on the buffer.
 - **C is per character but fast.** C was 183 times faster than A. stdio's 4 096-byte buffer (`st_blksize`) leaves only about 5 120 reads and 5 120 writes. The cost moves to user time: 0.060 of 0.077 s, two library calls per byte.
 - **D hardly depends on its buffer** (0.016 to 0.012 s). stdio gathers small requests into its 4 KiB buffer (D with 128 B was 7.4 times faster than B with 128 B) and passes 8 and 64 KiB requests straight to the kernel, so D then matches B.
 
 Limits:
 - A user time of 0.000 means below the resolution (1 ms per copy).
 - Runs varied by 1.8 % for A and 3.9 % (0.003 s) for C; for the fastest configurations the 0.001–0.002 s spread is at the resolution.
-- One machine, under WSL 2, whose virtualised kernel may make system calls dearer.
+- One machine, under WSL 2, whose virtualised kernel may make system calls dearer. S1's cross-check (arm64, btrfs) also gave identical copies and supported H1, but there B did not flatten after 8 KiB (factor 2.6). Those runs last only 2–6 clock ticks, so that factor is imprecise.
 - Each copy includes one `fork()` (built-ins do not `exec()`); the `minishell` start is shared by 10 copies (A: 1).
