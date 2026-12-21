@@ -24,7 +24,7 @@ C and D check `ferror()`, `fflush()` and `fclose()`. Each configuration re-creat
 <!-- PART:method -->
 ### E4: copy performance
 
-E4 varies method and buffer size (128 B to 64 KiB for B and D) and records real, user and sys time plus `cmp`. Constant: one 20 MiB random file, one machine (Section 5.0). `experiments/e4_bench.sh` makes one warm-up run, then 3 timed runs. `/usr/bin/time` resolves 0.01 s, so each run copies 10 times and divides by 10 (A: once). After the warm-up the source is in the page cache, so disk speed is not measured.
+E4 (RQ4, H1, H2) varies the method (A–D) and the buffer size (128 B, 1 KiB, 8 KiB, 64 KiB for B and D) and records real, user and sys time plus `cmp`. Constant: one 20 MiB random file, one machine (Section 5.0). `experiments/e4_bench.sh` makes one warm-up run, then 3 timed runs. `/usr/bin/time` resolves 0.01 s, so each run copies 10 times and divides by 10 (A: once). The time covers the whole copy, including the writes and the stdio flush in `fclose()`, but no `fsync()`. After the warm-up the source is in the page cache, so disk speed is not measured.
 
 <!-- PART:results -->
 **Table 5.** E4 seconds per copy of the 20 MiB file (real per run, means of 3 runs; the final copy of all 30 runs identical by `cmp`).
@@ -49,9 +49,9 @@ E4 varies method and buffer size (128 B to 64 KiB for B and D) and records real,
 <!-- PART:discussion -->
 ### Buffers decide the cost
 
-- **H1 is supported.** A took 14.117 s, B with 8 KiB 0.0123 s: about 1145 times faster (B with 128 B: 119 times). A makes about 41.9 million system calls, roughly 0.34 µs each. Sys time is 12.74 s of its 14.12 s.
+- **H1 is supported** (Table 5). A took 14.117 s, B with 8 KiB 0.0123 s: about 1145 times faster (B with 128 B: 119 times). A makes about 41.9 million system calls, roughly 0.34 µs each. Sys time is 12.74 s of its 14.12 s (Figure 5).
 - **H2 is supported.** In B, 128 B to 1 KiB gave a factor of 5.0, 1 KiB to 8 KiB 1.9, but 8 KiB to 64 KiB only 1.09 (Figure 4). At 8 KiB only 2 560 calls per direction remain. The remaining cost, copying 20 MiB between page cache and user memory, does not depend on the buffer.
-- **C is per character but fast.** C was 183 times faster than A. stdio's 4 096-byte buffer (`st_blksize`) leaves only about 5 120 reads and 5 120 writes. The cost moves to user time: 0.060 of 0.077 s, two library calls per byte.
+- **C is per character but fast.** C was 183 times faster than A. stdio's 4 096-byte buffer (`st_blksize`) leaves only about 5 120 reads and 5 120 writes. The cost moves to user time (Figure 5): 0.060 of 0.077 s, two library calls per byte.
 - **D hardly depends on its buffer** (0.016 to 0.012 s). stdio gathers small requests into its 4 KiB buffer (D with 128 B was 7.4 times faster than B with 128 B) and passes 8 and 64 KiB requests straight to the kernel, so D then matches B.
 
 Limits:
