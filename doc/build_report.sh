@@ -90,6 +90,7 @@ EOF
     sub 4.3 "File operations and benchmark" s3_fileops.md design
 
     echo "## 5 Experimental method"; echo
+    body 00_common.md questions
     sub 5.0 "Environment" 00_common.md environment
     sub 5.1 "E1" s1_shell.md method
     sub 5.2 "E2 and E3" s2_dir.md method
@@ -110,7 +111,7 @@ EOF
     body 00_common.md conclusion
 
     if git -C "$DOC/.." rev-parse --git-dir > /dev/null 2>&1; then
-        printf '*Repository %s; commits per author: %s.*\n' "$REPO_URL" \
+        printf '*Repository %s; commits per author when this report was built: %s.*\n' "$REPO_URL" \
             "$(git -C "$DOC/.." shortlog -sn HEAD | awk '{n=$1; $1=""; sub(/^ /, ""); printf "%s%s %d", sep, $0, n; sep=", "}')"
     fi
 } > "$OUT"
