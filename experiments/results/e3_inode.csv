@@ -1,0 +1,13 @@
+# date: 2026-12-20 12:34:46 +0300
+# kernel: Linux 6.18.33.2-microsoft-standard-WSL2
+# distribution: Ubuntu 26.04.1 LTS
+# cpu: AMD Ryzen 5 5600H with Radeon Graphics
+# cores: 12
+# ram: 15.3 GiB
+# filesystem: ext2/ext3 (/home/local-pc/sysprog-project2/experiments/work/e3)
+# gcc: gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+# trees: 1000 files, depth 4; bytes; reference = unique regular-file bytes from find (CONTRACT section 9)
+hardlink_percent,links,expected_unique,expected_duplicated,mydu,mydu_n,find_reference,hardlinks_skipped,difference,inflation_percent,check
+0,0,1036900,1036900,1036900,1036900,1036900,0,0,0.00,OK
+10,100,1036900,1141800,1036900,1141800,1036900,100,104900,10.12,OK
+50,500,1036900,1557500,1036900,1557500,1036900,500,520600,50.21,OK
