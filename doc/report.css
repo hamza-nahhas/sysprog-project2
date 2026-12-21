@@ -1,0 +1,26 @@
+/* doc/report.css - A4 layout for doc/Project_Report.pdf (pandoc + weasyprint) */
+@page {
+    size: A4;
+    margin: 16mm 16mm 18mm 16mm;
+    @bottom-center { content: counter(page) " / " counter(pages); font-size: 8.5pt; color: #555; }
+}
+body { font-family: "DejaVu Serif", "Liberation Serif", serif; font-size: 10.5pt; line-height: 1.32; }
+header#title-block-header { text-align: center; margin-bottom: 6pt; }
+h1.title { font-size: 16pt; margin: 0 0 2pt 0; }
+p.subtitle { font-size: 10.5pt; margin: 0; }
+h2 { font-size: 13pt; margin: 12pt 0 4pt 0; border-bottom: 0.6pt solid #888; page-break-after: avoid; }
+h3 { font-size: 11pt; margin: 8pt 0 3pt 0; page-break-after: avoid; }
+p, ul, ol { margin: 0 0 5pt 0; }
+li { margin: 0; }
+code { font-family: "DejaVu Sans Mono", monospace; font-size: 8.8pt; }
+pre { font-size: 7.6pt; line-height: 1.2; background: #f4f4f4; padding: 4pt 6pt; margin: 3pt 0 6pt 0;
+      white-space: pre; page-break-inside: avoid; }
+table { border-collapse: collapse; font-size: 8.6pt; margin: 3pt 0 7pt 0; page-break-inside: avoid; }
+th, td { border: 0.5pt solid #999; padding: 1.5pt 4pt; }
+th { background: #eaeaea; }
+td:first-child, td[style*="right"] { white-space: nowrap; }   /* numbers stay on one line */
+img { max-width: 100%; }
+figure { display: inline-block; width: 49%; margin: 0; vertical-align: top; text-align: center; }
+figure img { width: 100%; }
+figcaption { font-size: 8.5pt; }
+caption { caption-side: top; text-align: left; font-size: 10.5pt; padding-bottom: 3pt; }
