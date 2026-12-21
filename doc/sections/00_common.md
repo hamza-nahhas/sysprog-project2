@@ -69,6 +69,7 @@ Every result file in `experiments/results/` starts with the output of `experimen
 <!-- PART:conclusion -->
 The shell meets the specification: every scenario passes, the build has no warnings, and valgrind is clean. The experiments supported the hypotheses:
 - **E1:** the order of redirections decides where each stream goes, exactly as in bash.
+- **E2:** `mydu` time grows linearly with the file count (about 3 µs per file); depth 200 took 4.3 times as long as depth 1 (Section 7.2).
 - **E3:** without tracking `(st_dev, st_ino)`, hard links inflate the total; with tracking each inode is counted once (Section 6.2).
 - **E4:** a larger buffer helps a lot at first and then stops paying off.
 
