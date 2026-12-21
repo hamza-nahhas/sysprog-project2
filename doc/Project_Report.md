@@ -96,7 +96,7 @@ Operators are recognised only outside quotes and may be attached (`2>err.txt`).
 Missing file names, `2>&` without a digit, multi-digit descriptors, unclosed quotes
 and redirections without a command are syntax errors (status 2).
 
-`sh_execute()` runs `cd` and `exit` in the shell itself (in a child they would change
+`sh_execute()` runs `cd` and `exit` in the shell (in a child they would change
 only the child). Every other command follows this path:
 
 ```
@@ -107,8 +107,8 @@ fflush(NULL) -> fork() -> child:  redir_apply() -> built-in + _exit(status)
 
 `redir_apply()` walks the list strictly left to right: it opens the file, calls
 `dup2()` onto the target descriptor, and closes the temporary descriptor unless
-`open()` already returned the target (`3> f`). File built-ins (`myls`, `mydu`, ...)
-also run in the child, so their output can be redirected like any program.
+`open()` already returned the target (`3> f`); `N>&M` is a single `dup2()`.
+File built-ins (`myls`, `mydu`, ...) also run in the child, so their output can be redirected like any program.
 
 ### 4.2 Module 2: myls and mydu
 
@@ -159,15 +159,15 @@ Every result file in `experiments/results/` starts with the output of `experimen
 
 ### 5.1 E1: redirection order
 
-E1 tests H4: minishell applies redirections in the same order as bash. Every line
+E1 tests H4 (the order changes the targets), with bash as reference. Every line
 runs `sh -c 'echo OUTPUT-LINE; echo ERR >&2'`, which writes stdout first and then
 stderr, so the result does not depend on buffering. It is followed by six redirection
 lists: `>f 2>&1`, `2>&1 >f`, `2>e >o`, `>>f 2>&1` on a file that already holds
 `seed`, `2>&1` alone, and `>f 2>f`. `experiments/e1_redirection.sh` runs each line
 once in minishell and once in bash, each in a fresh directory with `LC_ALL=C`, and
 keeps the shell's own stdout and stderr. Two runs are equal only with identical
-files, terminal output and exit status (`diff -r`). The run used Ubuntu 24.04 (kernel 7.2, arm64 VM), gcc 13.3 and btrfs.
-Nothing is timed, so one run per line is enough.
+files, terminal output and exit status. The run used Ubuntu 24.04 (kernel 7.2,
+arm64 VM), gcc 13.3 and btrfs. Nothing is timed, so one run per line is enough.
 
 ### 5.2 E2 and E3: traversal and inode tracking
 
@@ -187,16 +187,16 @@ E4 (RQ4, H1, H2) varies the method (A–D) and the buffer size (128 B, 1 KiB, 8 
 Table: **Table 2.** E1 results (identical for minishell and bash; `\n` = newline).
 
 | # | Redirections | stdout went to | stderr went to | File contents after the run | Same as bash |
-|---|---|---|---|---|---|
+|--|--------|--------|--------|--------------|------|
 | 1 | `>f 2>&1` | f | f | f = `OUTPUT-LINE\nERR\n` | yes |
 | 2 | `2>&1 >f` | f | terminal (old stdout) | f = `OUTPUT-LINE\n` | yes |
 | 3 | `2>e >o` | o | e | o = `OUTPUT-LINE\n`, e = `ERR\n` | yes |
 | 4 | `>>f 2>&1` (f = `seed`) | f | f | f = `seed\nOUTPUT-LINE\nERR\n` | yes |
-| 5 | `2>&1` | terminal | terminal | (no file) | yes |
+| 5 | `2>&1` | terminal (stdout) | terminal (stdout) | (no file) | yes |
 | 6 | `>f 2>f` | f, overwritten | f | f = `ERR\nUT-LINE\n` | yes |
 
-All six lines give exactly the same files, terminal output and status in both shells.
-Tests T01-T05, T11 and T12 also pass (Table 6).
+As Table 2 shows, all six lines give the same files, terminal output and status in both
+shells. T01-T05, T11 and T12 also pass (Table 6).
 
 ### 6.2 E2 and E3: traversal and inode tracking
 
@@ -264,10 +264,10 @@ Table: **Table 6.** Test results on the merged `main` (`doc/test_results.txt`).
 
 ### 7.1 Order matters, and so does sharing an offset
 
-H4 holds: all six lines match bash. Lines 1 and 2 have the same operators but different
-results, because each step uses the descriptors as the earlier steps left them. In line 1,
-fd 1 already points to `f` when `2>&1` copies it. In line 2, `2>&1` copies the terminal
-first, and only then is fd 1 moved to `f`. Line 4 keeps `seed` because of `O_APPEND`.
+H4 is supported: lines 1 and 2 have the same operators but send stderr to different
+targets, and all six lines match bash. Each step uses the descriptors as the earlier
+steps left them. In line 1, fd 1 already points to `f` when `2>&1` copies it. In line 2, `2>&1` copies the terminal
+first, and then fd 1 moves to `f`. Line 4 keeps `seed` because of `O_APPEND`.
 Line 6 shows the difference between `dup2()` and a second `open()`. The two descriptors
 have separate offsets, both starting at 0, so `ERR\n` overwrote the first four bytes of
 `OUTPUT-LINE\n`. In line 1 the shared offset puts the second write after the first.
@@ -320,4 +320,4 @@ Possible next steps:
 - a hash set instead of a linear list for the inode tracking, for very large trees;
 - measurements outside WSL and with `fsync()`, to include the disk.
 
-*Repository https://github.com/hamza-nahhas/sysprog-project2; commits per author when this report was built: Hamza Nahhas 62, Ahmet Oğan 19, Obada Smaisem 18.*
+*Repository https://github.com/hamza-nahhas/sysprog-project2; commits per author when this report was built: Hamza Nahhas 63, Obada Smaisem 20, Ahmet Oğan 19.*
