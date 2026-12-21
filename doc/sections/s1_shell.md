@@ -38,21 +38,21 @@ File built-ins (`myls`, `mydu`, ...) also run in the child, so their output can 
 <!-- PART:method -->
 ### E1: redirection order
 
-E1 tests H4: minishell applies redirections in the same order as bash. Every line
+E1 tests H4 (the order changes the targets), with bash as reference. Every line
 runs `sh -c 'echo OUTPUT-LINE; echo ERR >&2'`, which writes stdout first and then
 stderr, so the result does not depend on buffering. It is followed by six redirection
 lists: `>f 2>&1`, `2>&1 >f`, `2>e >o`, `>>f 2>&1` on a file that already holds
 `seed`, `2>&1` alone, and `>f 2>f`. `experiments/e1_redirection.sh` runs each line
 once in minishell and once in bash, each in a fresh directory with `LC_ALL=C`, and
 keeps the shell's own stdout and stderr. Two runs are equal only with identical
-files, terminal output and exit status. The run used Ubuntu 24.04 (kernel 7.2, arm64 VM), gcc 13.3 and btrfs.
-Nothing is timed, so one run per line is enough.
+files, terminal output and exit status. The run used Ubuntu 24.04 (kernel 7.2,
+arm64 VM), gcc 13.3 and btrfs. Nothing is timed, so one run per line is enough.
 
 <!-- PART:results -->
 **Table 2.** E1 results (identical for minishell and bash; `\n` = newline).
 
 | # | Redirections | stdout went to | stderr went to | File contents after the run | Same as bash |
-|---|---|---|---|---|---|
+|--|--------|--------|--------|--------------|------|
 | 1 | `>f 2>&1` | f | f | f = `OUTPUT-LINE\nERR\n` | yes |
 | 2 | `2>&1 >f` | f | terminal (old stdout) | f = `OUTPUT-LINE\n` | yes |
 | 3 | `2>e >o` | o | e | o = `OUTPUT-LINE\n`, e = `ERR\n` | yes |
@@ -66,10 +66,10 @@ shells. T01-T05, T11 and T12 also pass (Table 6).
 <!-- PART:discussion -->
 ### Order matters, and so does sharing an offset
 
-H4 is supported: all six lines match bash. Lines 1 and 2 have the same operators but different
-results, because each step uses the descriptors as the earlier steps left them. In line 1,
-fd 1 already points to `f` when `2>&1` copies it. In line 2, `2>&1` copies the terminal
-first, and only then is fd 1 moved to `f`. Line 4 keeps `seed` because of `O_APPEND`.
+H4 is supported: lines 1 and 2 have the same operators but send stderr to different
+targets, and all six lines match bash. Each step uses the descriptors as the earlier
+steps left them. In line 1, fd 1 already points to `f` when `2>&1` copies it. In line 2, `2>&1` copies the terminal
+first, and then fd 1 moves to `f`. Line 4 keeps `seed` because of `O_APPEND`.
 Line 6 shows the difference between `dup2()` and a second `open()`. The two descriptors
 have separate offsets, both starting at 0, so `ERR\n` overwrote the first four bytes of
 `OUTPUT-LINE\n`. In line 1 the shared offset puts the second write after the first.
